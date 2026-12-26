@@ -1,0 +1,587 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../models/currency_models.dart';
+import '../models/vault_item.dart';
+import '../services/exchange_rate_service.dart';
+import '../services/locale_service.dart';
+import '../services/pin_service.dart';
+
+class AppLocalizationsScope extends InheritedNotifier<LocaleService> {
+  const AppLocalizationsScope({
+    super.key,
+    required LocaleService localeService,
+    required super.child,
+  }) : super(notifier: localeService);
+
+  static LocaleService? maybeLocaleServiceOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<AppLocalizationsScope>()
+        ?.notifier;
+  }
+
+  static AppStrings of(BuildContext context) {
+    final service = maybeLocaleServiceOf(context);
+    return AppStrings(service?.language ?? AppLanguage.id);
+  }
+}
+
+extension AppLocalizationsContext on BuildContext {
+  AppStrings get s => AppLocalizationsScope.of(this);
+  LocaleService? get localeService =>
+      AppLocalizationsScope.maybeLocaleServiceOf(this);
+}
+
+class AppStrings {
+  final AppLanguage language;
+
+  const AppStrings(this.language);
+
+  bool get isId => language == AppLanguage.id;
+  bool get isEn => language == AppLanguage.en;
+
+  // ---------------------------------------------------------------------------
+  // Common
+  // ---------------------------------------------------------------------------
+  String get appName => 'Kurs Converter';
+  String get cancel => isId ? 'Batal' : 'Cancel';
+  String get close => isId ? 'Tutup' : 'Close';
+  String get retry => isId ? 'Coba Lagi' : 'Retry';
+  String get copy => isId ? 'Salin' : 'Copy';
+  String get copiedToClipboard =>
+      isId ? 'Disalin ke papan klip.' : 'Copied to clipboard.';
+  String get switchLanguageTooltip => isId
+      ? 'Ganti bahasa ke English'
+      : 'Switch language to Bahasa Indonesia';
+  String get backTooltip => isId ? 'Kembali' : 'Back';
+  String get reloadButton => isId ? 'Muat Ulang' : 'Reload';
+  String get resetButton => 'Reset';
+  String get toIdrBadge => isId ? 'Ke IDR' : 'To IDR';
+  String get storageTotalUsageLabel =>
+      isId ? 'Total Penggunaan Brankas' : 'Total Vault Usage';
+  String get categoryDistributionLabel =>
+      isId ? 'Distribusi Kategori' : 'Category Breakdown';
+  String get selectAllTooltip => isId ? 'Pilih Semua' : 'Select All';
+  String get selectMultipleAction =>
+      isId ? 'Pilih Beberapa' : 'Select Multiple';
+  String get selectMultipleSubtitle => isId
+      ? 'Tandai banyak item untuk aksi massal'
+      : 'Mark multiple items for batch actions';
+  String selectedCountTitle(int count) =>
+      isId ? '$count dipilih' : '$count selected';
+  String selectedFilesTitle(int count) => isId
+      ? (count == 0 ? 'Pilih foto atau video' : '$count file dipilih')
+      : (count == 0 ? 'Select photos or videos' : '$count files selected');
+  String willEncryptToTab(VaultCategory category) => isId
+      ? 'Akan dienkripsi ke tab ${categoryLabel(category)}'
+      : 'Will be encrypted into ${categoryLabel(category)} tab';
+  String get recentAlbumLabel => isId ? 'Terbaru' : 'Recent';
+  String get filterAll => isId ? 'Semua' : 'All';
+  String get filterPhotos => isId ? 'Foto' : 'Photos';
+  String get filterVideos => isId ? 'Video' : 'Videos';
+  String get noMediaInAlbum => isId
+      ? 'Tidak ada foto atau video ditemukan di album ini.'
+      : 'No photos or videos found in this album.';
+  String get permissionDialogTitle =>
+      isId ? 'Izin Galeri Diperlukan' : 'Gallery Permission Required';
+  String get permissionDialogBody => isId
+      ? 'Aplikasi memerlukan izin akses foto dan video untuk mengimpor media ke dalam brankas. Silakan aktifkan izin galeri di Pengaturan aplikasi.\n\nCatatan: Membuka pengaturan sistem dapat mengunci brankas secara otomatis.'
+      : 'This app needs photo and video access to import media into the vault. Please enable gallery permissions in app settings.\n\nNote: Opening system settings may automatically lock the vault.';
+  String get openSettingsButton =>
+      isId ? 'Buka Pengaturan' : 'Open Settings';
+  String get importingMediaTitle =>
+      isId ? 'Mengimpor Media' : 'Importing Media';
+  String encryptingProgressDetail(int done, int total) => isId
+      ? 'Mengenkripsi & menyimpan $done/$total file...'
+      : 'Encrypting & saving $done/$total files...';
+  String get noFilesImported => isId
+      ? 'Tidak ada file yang berhasil diimpor.'
+      : 'No files were imported.';
+  String importedWithFailures(
+    int imported,
+    VaultCategory category,
+    int failed,
+  ) =>
+      isId
+          ? '$imported file disimpan ke ${categoryLabel(category)} ($failed gagal).'
+          : '$imported files saved to ${categoryLabel(category)} ($failed failed).';
+  String importedToCategory(int imported, VaultCategory category) => isId
+      ? '$imported file berhasil dienkripsi ke ${categoryLabel(category)}.'
+      : '$imported files encrypted into ${categoryLabel(category)}.';
+  String get originalsDeletedSuccess => isId
+      ? 'File asli berhasil dihapus dari galeri publik.'
+      : 'Original files removed from public gallery.';
+  String get originalsDeleteCancelled => isId
+      ? 'Penghapusan file asli dibatalkan atau ditolak oleh sistem.'
+      : 'Original file deletion was cancelled or denied by the system.';
+  String deleteOriginalsError(Object error) => isId
+      ? 'Gagal menghapus file asli: $error'
+      : 'Failed to delete original files: $error';
+  String deleteMultiplePermanentBody(int count) => isId
+      ? '$count file terpilih akan dihapus secara permanen dari brankas dan tidak dapat dipulihkan.'
+      : '$count selected files will be permanently deleted from the vault and cannot be recovered.';
+  String batchExportedResult(int success, int total, String dest) => isId
+      ? '$success/$total file dikembalikan ke $dest'
+      : '$success/$total files restored to $dest';
+  String batchMovedResult(int success, int total, VaultCategory target) => isId
+      ? '$success/$total file dipindahkan ke ${categoryLabel(target)}'
+      : '$success/$total files moved to ${categoryLabel(target)}';
+  String batchDeletedResult(int success, int total) => isId
+      ? '$success/$total file dihapus permanen'
+      : '$success/$total files permanently deleted';
+  String get noPhotosToDisplay =>
+      isId ? 'Tidak ada foto untuk ditampilkan' : 'No photos to display';
+  String get failedToDisplayImage =>
+      isId ? 'Gagal menampilkan gambar' : 'Failed to display image';
+  String get videoOptionsTooltip => isId ? 'Opsi Video' : 'Video Options';
+  String get leaveInGalleryButton =>
+      isId ? 'Biarkan di Galeri' : 'Keep in Gallery';
+  String get deleteOriginalDialogTitle => isId
+      ? 'Hapus file asli dari galeri publik?'
+      : 'Delete original files from public gallery?';
+  String deleteOriginalDialogBody(int count) => isId
+      ? '$count file sudah berhasil dienkripsi dan disimpan aman di dalam brankas. Hapus file aslinya dari galeri publik agar tidak lagi terlihat di galeri perangkat?'
+      : '$count files have been encrypted and saved securely inside the vault. Delete the originals from the public gallery so they are no longer visible there?';
+  String galleryPermissionError(Object error) => isId
+      ? 'Gagal meminta izin galeri: $error'
+      : 'Failed to request gallery permission: $error';
+  String loadAlbumsError(Object error) => isId
+      ? 'Gagal memuat daftar album galeri: $error'
+      : 'Failed to load gallery albums: $error';
+  String loadMediaError(Object error) => isId
+      ? 'Gagal memuat media galeri: $error'
+      : 'Failed to load gallery media: $error';
+  String vaultLoadError(Object error) => isId
+      ? 'Gagal memuat isi brankas: $error'
+      : 'Failed to load vault contents: $error';
+  String photoDecryptError(Object error) => isId
+      ? 'Gagal mendekripsi foto: $error'
+      : 'Failed to decrypt photo: $error';
+  String videoPlayError(Object error) => isId
+      ? 'Gagal memutar video: $error'
+      : 'Failed to play video: $error';
+
+  // ---------------------------------------------------------------------------
+  // Decoy Converter Screen (ZERO vault / PIN terminology!)
+  // ---------------------------------------------------------------------------
+  String get converterHeaderTitle =>
+      isId ? 'Konverter Mata Uang' : 'Currency Converter';
+  String get converterHeaderSubtitle => isId
+      ? 'Kurs langsung dengan dukungan mode offline'
+      : 'Live exchange rates with offline fallback';
+  String get amountInputLabel =>
+      isId ? 'Masukkan nominal' : 'Enter amount';
+  String get clearAmountTooltip => isId ? 'Hapus nominal' : 'Clear amount';
+  String get fromCurrencyLabel => isId ? 'Dari' : 'From';
+  String get toCurrencyLabel => isId ? 'Ke' : 'To';
+  String get swapCurrenciesTooltip =>
+      isId ? 'Tukar mata uang' : 'Swap currencies';
+  String get convertButton => isId ? 'Konversi' : 'Convert';
+  String get conversionResultLabel =>
+      isId ? 'Hasil Konversi' : 'Conversion Result';
+  String get popularRatesTitle =>
+      isId ? 'Referensi Kurs Populer' : 'Popular Exchange Rates';
+  String get refreshRatesTooltip =>
+      isId ? 'Perbarui kurs terbaru' : 'Refresh live rates';
+  String get updatingRatesLabel =>
+      isId ? 'Memperbarui kurs...' : 'Updating rates...';
+  String get liveRateBadge => isId ? 'Kurs Live' : 'Live Rates';
+  String get cachedRateBadge => isId ? 'Kurs Tersimpan' : 'Cached Rates';
+  String get offlineRateBadge => isId ? 'Kurs Offline' : 'Offline Rates';
+  String get ratesUpdatedSuccess =>
+      isId ? 'Kurs terbaru berhasil diperbarui.' : 'Exchange rates updated.';
+  String get ratesUpdateFailed => isId
+      ? 'Gagal mengambil kurs online. Menggunakan kurs terakhir yang tersedia.'
+      : 'Could not reach live rates. Using the latest available rates.';
+  String get invalidAmountHint => isId
+      ? 'Masukkan angka nominal yang valid untuk dikonversi.'
+      : 'Enter a valid numeric amount to convert.';
+
+  String rateSourceLabel(ExchangeRateSource source) {
+    switch (source) {
+      case ExchangeRateSource.live:
+        return liveRateBadge;
+      case ExchangeRateSource.cached:
+        return cachedRateBadge;
+      case ExchangeRateSource.fallback:
+        return offlineRateBadge;
+    }
+  }
+
+  String lastUpdatedLabel(DateTime? utcTime, String? providerName) {
+    if (utcTime == null) {
+      return isId
+          ? 'Tarik ke bawah untuk memuat kurs online'
+          : 'Pull down to fetch live online rates';
+    }
+    final local = utcTime.toLocal();
+    final day = local.day.toString().padLeft(2, '0');
+    final month = local.month.toString().padLeft(2, '0');
+    final year = local.year.toString();
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    final stamp = '$day/$month/$year $hour:$minute';
+    final sourceSuffix =
+        providerName != null && providerName.isNotEmpty ? ' • $providerName' : '';
+    return isId ? 'Diperbarui $stamp$sourceSuffix' : 'Updated $stamp$sourceSuffix';
+  }
+
+  String currencyName(CurrencyInfo info) => info.localizedName(language);
+
+  // ---------------------------------------------------------------------------
+  // Settings Screen
+  // ---------------------------------------------------------------------------
+  String get settingsTitle =>
+      isId ? 'Pengaturan Brankas' : 'Vault Settings';
+  String get languageCardTitle =>
+      isId ? 'Bahasa Aplikasi' : 'App Language';
+  String get languageCardSubtitle => isId
+      ? 'Pilih bahasa tampilan untuk seluruh layar aplikasi.'
+      : 'Choose the display language for all screens.';
+  String get storageInfoTitle =>
+      isId ? 'Info Penyimpanan' : 'Storage Info';
+  String get refreshStorageTooltip =>
+      isId ? 'Perbarui info penyimpanan' : 'Refresh storage info';
+  String get totalSizeLabel => isId ? 'Total Ukuran' : 'Total Size';
+  String get totalFilesLabel => isId ? 'Total File' : 'Total Files';
+  String get photosLabel => isId ? 'Foto' : 'Photos';
+  String get videosLabel => isId ? 'Video' : 'Videos';
+  String get noEncryptedFilesYet => isId
+      ? 'Belum ada file terenkripsi di brankas.'
+      : 'No encrypted files in the vault yet.';
+  String get failedToLoadStorage => isId
+      ? 'Gagal memuat info penyimpanan.'
+      : 'Failed to load storage info.';
+
+  String categoryFileCount(VaultCategory category, int count) {
+    final label = categoryLabel(category);
+    if (isId) {
+      return '$label ($count file)';
+    }
+    final noun = count == 1 ? 'file' : 'files';
+    return '$label ($count $noun)';
+  }
+
+  String get changePinTitle =>
+      isId ? 'Ubah PIN Rahasia' : 'Change Secret PIN';
+  String get changePinSubtitle => isId
+      ? 'Gunakan kombinasi 4–8 digit angka untuk membuka brankas dari layar Kurs Converter.'
+      : 'Use a 4–8 digit numeric PIN to unlock the vault from the Kurs Converter screen.';
+  String get oldPinLabel => isId ? 'PIN Lama' : 'Current PIN';
+  String get newPinLabel => isId ? 'PIN Baru (4–8 digit)' : 'New PIN (4–8 digits)';
+  String get confirmNewPinLabel =>
+      isId ? 'Konfirmasi PIN Baru' : 'Confirm New PIN';
+  String get showHidePinTooltip =>
+      isId ? 'Tampilkan/sembunyikan PIN' : 'Show/hide PIN';
+  String get saveNewPinButton =>
+      isId ? 'Simpan PIN Baru' : 'Save New PIN';
+  String get savingLabel => isId ? 'Menyimpan...' : 'Saving...';
+  String get oldPinRequiredError =>
+      isId ? 'PIN lama wajib diisi.' : 'Current PIN is required.';
+  String get pinUpdatedSuccess => isId
+      ? 'PIN rahasia berhasil diperbarui.'
+      : 'Secret PIN updated successfully.';
+  String get pinUpdateFailed => isId
+      ? 'Gagal menyimpan PIN baru. Silakan coba lagi.'
+      : 'Failed to save the new PIN. Please try again.';
+
+  String pinErrorMessage(PinValidationResult result) {
+    switch (result.errorCode) {
+      case PinValidationErrorCode.wrongOldPin:
+        return isId ? 'PIN lama tidak sesuai.' : 'Current PIN is incorrect.';
+      case PinValidationErrorCode.emptyNewPin:
+        return isId
+            ? 'PIN baru tidak boleh kosong.'
+            : 'New PIN cannot be empty.';
+      case PinValidationErrorCode.nonNumeric:
+        return isId
+            ? 'PIN hanya boleh berisi angka (0-9).'
+            : 'PIN must contain digits only (0-9).';
+      case PinValidationErrorCode.invalidLength:
+        return isId
+            ? 'PIN harus terdiri dari 4 hingga 8 digit angka.'
+            : 'PIN must be between 4 and 8 digits long.';
+      case PinValidationErrorCode.mismatch:
+        return isId
+            ? 'Konfirmasi PIN baru tidak cocok.'
+            : 'New PIN confirmation does not match.';
+      case null:
+        return result.errorMessage ??
+            (isId ? 'PIN tidak valid.' : 'Invalid PIN.');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Vault Screen & Media Tabs
+  // ---------------------------------------------------------------------------
+  String get vaultTitle => isId ? 'Brankas Galeri' : 'Private Vault';
+  String get tabPribadi => isId ? 'Pribadi' : 'Personal';
+  String get tabOther => 'Other';
+  String get tabHiddenApps => isId ? 'Aplikasi' : 'Hidden Apps';
+  String get settingsTooltip => isId ? 'Pengaturan' : 'Settings';
+  String get quickLockTooltip => isId ? 'Kunci Brankas' : 'Lock Vault';
+  String get importMediaTooltip =>
+      isId ? 'Impor foto atau video' : 'Import photos or videos';
+  String get addHiddenAppTooltip =>
+      isId ? 'Tambah aplikasi tersembunyi' : 'Add hidden apps';
+
+  String categoryLabel(VaultCategory category) {
+    switch (category) {
+      case VaultCategory.pribadi:
+        return tabPribadi;
+      case VaultCategory.other:
+        return tabOther;
+    }
+  }
+
+  String vaultEmptyPrompt(VaultCategory category) {
+    final label = categoryLabel(category);
+    return isId
+        ? 'Belum ada foto atau video di tab $label. Ketuk tombol + untuk mengimpor.'
+        : 'No photos or videos in $label yet. Tap the + button to import.';
+  }
+
+  String get vaultLoadFailed => isId
+      ? 'Gagal memuat isi brankas.'
+      : 'Failed to load vault items.';
+  String get galleryPermissionDenied => isId
+      ? 'Izin galeri ditolak. Aktifkan izin foto/video di Pengaturan untuk mengimpor.'
+      : 'Gallery permission denied. Enable photo/video permission in Settings to import.';
+  String get openSettingsAction => isId ? 'Pengaturan' : 'Settings';
+
+  String importingProgressTitle(int processed, int total) => isId
+      ? 'Mengimpor $processed dari $total item...'
+      : 'Importing $processed of $total items...';
+  String get encryptingAndSavingHint => isId
+      ? 'Mengenkripsi file dan menyimpan ke brankas...'
+      : 'Encrypting files and saving to the vault...';
+
+  String deleteOriginalTitle(int count) => isId
+      ? 'Hapus $count file asli dari galeri?'
+      : 'Delete $count original files from gallery?';
+  String deleteOriginalBody(int count) => isId
+      ? '$count item telah berhasil dienkripsi dan disimpan di brankas. Apakah Anda ingin menghapus file aslinya dari galeri perangkat?'
+      : '$count items have been encrypted and saved in the vault. Would you like to remove the originals from your device gallery?';
+  String get keepOriginalsButton => isId ? 'Simpan Asli' : 'Keep Originals';
+  String get deleteOriginalsButton => isId ? 'Hapus Asli' : 'Delete Originals';
+
+  String importedAndDeletedOriginals(int imported, int deleted) => isId
+      ? '$imported item diimpor & $deleted file asli dihapus dari galeri.'
+      : '$imported items imported & $deleted originals removed from gallery.';
+  String importedOriginalsKept(int imported) => isId
+      ? '$imported item diimpor ke brankas. File asli tetap ada di galeri.'
+      : '$imported items imported to the vault. Originals remain in gallery.';
+  String importedCountMessage(int imported) => isId
+      ? '$imported item berhasil diimpor ke brankas.'
+      : '$imported items imported to the vault.';
+  String get importFailedMessage => isId
+      ? 'Gagal mengimpor media terpilih ke brankas.'
+      : 'Failed to import the selected media into the vault.';
+  String importErrorDetail(Object error) => isId
+      ? 'Gagal mengimpor media: $error'
+      : 'Failed to import media: $error';
+
+  String movedToCategory(VaultCategory target) => isId
+      ? 'Dipindahkan ke ${categoryLabel(target)}.'
+      : 'Moved to ${categoryLabel(target)}.';
+  String moveFailed(Object error) => isId
+      ? 'Gagal memindahkan item: $error'
+      : 'Failed to move item: $error';
+
+  String get exportingToGallery => isId
+      ? 'Mengembalikan file ke galeri...'
+      : 'Restoring file to gallery...';
+  String exportedToFolder(String folder) => isId
+      ? 'File berhasil dikembalikan ke galeri ($folder).'
+      : 'File restored to gallery ($folder).';
+  String exportFailed(Object error) => isId
+      ? 'Gagal mengembalikan file: $error'
+      : 'Failed to restore file: $error';
+
+  String get deletePermanentTitle =>
+      isId ? 'Hapus Permanen?' : 'Delete Permanently?';
+  String deletePermanentBody(String name) => isId
+      ? 'Item "$name" akan dihapus secara permanen dari brankas dan tidak dapat dipulihkan.'
+      : 'Item "$name" will be permanently deleted from the vault and cannot be recovered.';
+  String get deletePermanentButton =>
+      isId ? 'Hapus Permanen' : 'Delete Permanently';
+  String get itemDeletedPermanently => isId
+      ? 'Item dihapus permanen dari brankas.'
+      : 'Item permanently deleted from vault.';
+  String deleteFailed(Object error) => isId
+      ? 'Gagal menghapus item: $error'
+      : 'Failed to delete item: $error';
+
+  // ---------------------------------------------------------------------------
+  // Vault Item Actions Sheet & Viewers
+  // ---------------------------------------------------------------------------
+  String get mediaTypeVideo => 'Video';
+  String get mediaTypePhoto => isId ? 'Foto' : 'Photo';
+  String get restoreToGalleryAction =>
+      isId ? 'Kembalikan ke Galeri' : 'Restore to Gallery';
+  String restoreToGallerySubtitle(String folder) => isId
+      ? 'Dekripsi dan simpan ke $folder'
+      : 'Decrypt and save to $folder';
+  String moveToCategoryAction(VaultCategory target) => isId
+      ? 'Pindahkan ke ${categoryLabel(target)}'
+      : 'Move to ${categoryLabel(target)}';
+  String moveToCategorySubtitle(VaultCategory target) => isId
+      ? 'Pindahkan item ke tab ${categoryLabel(target)}'
+      : 'Move item to the ${categoryLabel(target)} tab';
+  String get deletePermanentSubtitle => isId
+      ? 'Hapus file terenkripsi dari brankas'
+      : 'Remove encrypted file from vault';
+
+  String get photoDecryptFailed => isId
+      ? 'Gagal mendekripsi foto.'
+      : 'Failed to decrypt photo.';
+  String get videoStartFailed => isId
+      ? 'Gagal memuat pemutar video terenkripsi.'
+      : 'Failed to load encrypted video player.';
+  String get loadingEncryptedVideo => isId
+      ? 'Mempersiapkan streaming video terenkripsi...'
+      : 'Preparing encrypted video stream...';
+  String get videoRestoreTooltip =>
+      isId ? 'Kembalikan ke Galeri' : 'Restore to Gallery';
+  String videoMoveTooltip(VaultCategory target) =>
+      moveToCategoryAction(target);
+  String get videoDeleteTooltip =>
+      isId ? 'Hapus Permanen' : 'Delete Permanently';
+
+  // ---------------------------------------------------------------------------
+  // Media Picker Screen
+  // ---------------------------------------------------------------------------
+  String mediaPickerTitle(VaultCategory category, int selectedCount) {
+    if (selectedCount > 0) {
+      return isId ? '$selectedCount dipilih' : '$selectedCount selected';
+    }
+    return isId
+        ? 'Pilih Media (${categoryLabel(category)})'
+        : 'Select Media (${categoryLabel(category)})';
+  }
+
+  String get clearSelectionTooltip =>
+      isId ? 'Batalkan pilihan' : 'Clear selection';
+  String get albumAll => isId ? 'Semua Media' : 'All Media';
+  String get noMediaInGallery => isId
+      ? 'Tidak ada foto atau video ditemukan di galeri.'
+      : 'No photos or videos found in your gallery.';
+  String get failedToLoadGallery => isId
+      ? 'Gagal memuat galeri perangkat.'
+      : 'Failed to load device gallery.';
+  String importSelectedButton(int count) =>
+      isId ? 'Impor ($count)' : 'Import ($count)';
+
+  // ---------------------------------------------------------------------------
+  // Hidden Apps Feature (Vault 3rd Tab & App Picker)
+  // ---------------------------------------------------------------------------
+  String get hiddenAppsDeviceOwnerActiveTitle => isId
+      ? 'Mode Sembunyi Penuh Aktif (Device Owner)'
+      : 'Full System Hide Active (Device Owner)';
+  String get hiddenAppsDeviceOwnerActiveBody => isId
+      ? 'Aplikasi yang disembunyikan di sini benar-benar hilang dari Home Screen & App Drawer tanpa root (aman untuk aplikasi perbankan). Ketuk Buka untuk menjalankan dari brankas.'
+      : 'Apps hidden here are truly removed from the Home Screen & App Drawer without root (safe for banking apps). Tap Open to launch directly from the vault.';
+  String get hiddenAppsStandardModeTitle => isId
+      ? 'Mode Standar (Daftar Privat & Pintasan)'
+      : 'Standard Mode (Private List & Shortcuts)';
+  String get hiddenAppsStandardModeBody => isId
+      ? 'Android tidak mengizinkan aplikasi biasa menyembunyikan ikon aplikasi lain di Home Screen. Anda tetap dapat menyimpan daftar & membuka aplikasi dari sini, gunakan fitur Sembunyikan Aplikasi bawaan HP, atau aktifkan Mode Device Owner via 1 perintah ADB tanpa root.'
+      : 'Standard Android apps cannot hide other apps from the Home Screen due to OS security rules. You can keep a private encrypted list & launch apps here, open your phone\'s built-in Hide Apps settings, or enable Device Owner mode with 1 ADB command (no root needed).';
+  String get adbSetupGuideButton =>
+      isId ? 'Panduan ADB (Tanpa Root)' : 'ADB Setup Guide (No Root)';
+  String get oemHideAppsSettingsButton =>
+      isId ? 'Buka Pengaturan Sembunyi HP' : 'Open Phone Hide-Apps Settings';
+  String get autoRehideOnLockLabel => isId
+      ? 'Sembunyikan otomatis saat kembali ke aplikasi'
+      : 'Auto re-hide when returning to app';
+  String get autoRehideOnLockSubtitle => isId
+      ? 'Aplikasi yang dibuka dari brankas akan disembunyikan kembali secara otomatis.'
+      : 'Apps launched from the vault are automatically hidden again afterwards.';
+  String get hideAllButton =>
+      isId ? 'Sembunyikan Semua' : 'Hide All Now';
+  String get hiddenAppsEmptyTitle => isId
+      ? 'Belum ada aplikasi tersembunyi'
+      : 'No hidden apps yet';
+  String get hiddenAppsEmptyBody => isId
+      ? 'Ketuk tombol + untuk memilih aplikasi (misalnya m-banking atau e-wallet) yang ingin Anda kelola dari brankas ini.'
+      : 'Tap the + button to choose apps (such as banking or e-wallet apps) to manage privately inside this vault.';
+  String get statusHiddenFromHome =>
+      isId ? 'Tersembunyi dari Home Screen' : 'Hidden from Home Screen';
+  String get statusVisibleOnHome =>
+      isId ? 'Terlihat di Home Screen' : 'Visible on Home Screen';
+  String get statusPrivateListOnly =>
+      isId ? 'Tersimpan di daftar privat' : 'Saved in private vault list';
+  String get launchAppButton => isId ? 'Buka' : 'Open';
+  String get hideAppAction => isId ? 'Sembunyikan' : 'Hide';
+  String get unhideAppAction => isId ? 'Tampilkan' : 'Unhide';
+  String get appInfoAction => isId ? 'Info Aplikasi' : 'App Info';
+  String get removeFromVaultAction =>
+      isId ? 'Hapus dari Daftar' : 'Remove from Vault';
+  String removeHiddenAppConfirmTitle(String appName) => isId
+      ? 'Hapus "$appName" dari brankas?'
+      : 'Remove "$appName" from vault?';
+  String get removeHiddenAppConfirmBody => isId
+      ? 'Jika aplikasi sedang disembunyikan di sistem, aplikasi akan ditampilkan kembali ke Home Screen.'
+      : 'If the app is currently hidden at system level, it will be restored to your Home Screen.';
+  String appHiddenSuccess(String appName) => isId
+      ? '$appName disembunyikan dari Home Screen.'
+      : '$appName hidden from Home Screen.';
+  String appUnhiddenSuccess(String appName) => isId
+      ? '$appName ditampilkan kembali di Home Screen.'
+      : '$appName restored to Home Screen.';
+  String appAddedToListOnly(int count) => isId
+      ? '$count aplikasi ditambahkan ke brankas. Aktifkan Device Owner (ADB) atau pengaturan bawaan HP untuk menyembunyikan ikon di Home Screen.'
+      : '$count apps added to vault. Enable Device Owner (ADB) or your phone\'s built-in settings to hide icons on the Home Screen.';
+  String appHiddenBatchSuccess(int count) => isId
+      ? '$count aplikasi berhasil disembunyikan dari Home Screen.'
+      : '$count apps hidden from Home Screen.';
+  String get appRemovedSuccess => isId
+      ? 'Aplikasi dihapus dari daftar brankas.'
+      : 'App removed from vault list.';
+  String get launchAppFailed => isId
+      ? 'Tidak dapat membuka aplikasi ini.'
+      : 'Could not launch this app.';
+  String get rehidAllSuccess => isId
+      ? 'Semua aplikasi di brankas berhasil disembunyikan kembali.'
+      : 'All vault apps have been hidden again.';
+  String get oemSettingsUnavailable => isId
+      ? 'Tidak dapat membuka pengaturan aplikasi perangkat.'
+      : 'Could not open device app settings.';
+
+  // App Picker Screen
+  String get appPickerTitle =>
+      isId ? 'Pilih Aplikasi' : 'Select Apps';
+  String appPickerSelectedTitle(int count) =>
+      isId ? '$count aplikasi dipilih' : '$count apps selected';
+  String get searchAppsHint =>
+      isId ? 'Cari nama aplikasi atau paket...' : 'Search app name or package...';
+  String get loadingInstalledApps => isId
+      ? 'Memuat daftar aplikasi terpasang...'
+      : 'Loading installed apps...';
+  String get noAppsFound => isId
+      ? 'Tidak ada aplikasi yang cocok.'
+      : 'No matching apps found.';
+  String get alreadyInVaultTag => isId ? 'Di brankas' : 'In vault';
+  String addSelectedAppsButton(int count) =>
+      isId ? 'Tambahkan ($count)' : 'Add ($count)';
+
+  // ADB Device Owner Guide Dialog
+  String get adbGuideTitle => isId
+      ? 'Aktifkan Sembunyi Penuh (Tanpa Root)'
+      : 'Enable Full System Hide (No Root)';
+  String get adbGuideIntro => isId
+      ? 'Untuk benar-benar menghilangkan ikon aplikasi (seperti m-banking) dari Home Screen & App Drawer tanpa root (sehingga deteksi root banking tetap aman), aktifkan Kurs Converter sebagai Device Owner lewat PC/ADB:'
+      : 'To truly hide app icons (such as banking apps) from the Home Screen & App Drawer without rooting (keeping banking root checks safe), grant Kurs Converter Device Owner via PC/ADB:';
+  String get adbGuideSteps => isId
+      ? '1. Aktifkan USB Debugging di Opsi Pengembang HP.\n'
+        '2. Hapus sementara semua akun di Pengaturan HP (Google/Samsung/Mi) — ini syarat resmi Android untuk set-device-owner. Akun bisa login kembali setelahnya.\n'
+        '3. Hubungkan HP ke komputer lalu jalankan perintah berikut:'
+      : '1. Enable USB Debugging in Developer Options on your phone.\n'
+        '2. Temporarily remove accounts in Android Settings (Google/OEM) — Android requires this once to assign Device Owner. You can sign back in right after.\n'
+        '3. Connect via USB and run this command on your computer:';
+  String get adbCommandLabel => isId ? 'Perintah Aktifkan:' : 'Enable Command:';
+  String get adbRemoveLabel =>
+      isId ? 'Perintah Nonaktifkan (opsional):' : 'Remove Command (optional):';
+  String get adbGuideNote => isId
+      ? 'Catatan: Pastikan semua aplikasi sudah ditampilkan kembali sebelum menonaktifkan Device Owner atau mencopot aplikasi ini.'
+      : 'Note: Always unhide all hidden apps before removing Device Owner or uninstalling this app.';
+}

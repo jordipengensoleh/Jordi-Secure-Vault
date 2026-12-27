@@ -239,15 +239,25 @@ Future<bool> showDeleteConfirmationDialog(
 Future<bool> showDeleteOriginalAssetsDialog(
   BuildContext context, {
   required int count,
+  int newlyImportedCount = 0,
+  int skippedExistingCount = 0,
   AppLanguage? language,
 }) async {
   final AppStrings s = language != null ? AppStrings(language) : context.s;
+  final String body = skippedExistingCount > 0 && newlyImportedCount > 0
+      ? s.deleteOriginalWithSkippedBody(
+          newlyImportedCount,
+          skippedExistingCount,
+          count,
+        )
+      : s.deleteOriginalDialogBody(count);
+
   final bool? confirmed = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
     builder: (ctx) => AlertDialog(
       title: Text(s.deleteOriginalDialogTitle),
-      content: Text(s.deleteOriginalDialogBody(count)),
+      content: Text(body),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),

@@ -566,5 +566,102 @@ void main() {
       );
       await reloadedSrv.stopAllVideoStreams();
     });
+
+    test('detectDuplicateAssets matches by sourceAssetId and legacy metadata, and importAssets honors isCancelled', () async {
+      await storageService.init();
+
+      final fileA = File(p.join(sourceDir.path, 'IMG_0001.jpg'));
+      final fileB = File(p.join(sourceDir.path, 'IMG_0002.jpg'));
+      final fileBModified = File(p.join(sourceDir.path, 'IMG_0002_copy.jpg'));
+      final fileC = File(p.join(sourceDir.path, 'IMG_0003.jpg'));
+
+      await fileA.writeAsBytes(Uint8List.fromList(List<int>.generate(120, (i) => i)), flush: true);
+      await fileB.writeAsBytes(Uint8List.fromList(List<int>.generate(240, (i) => i % 251)), flush: true);
+      await fileBModified.writeAsBytes(Uint8List.fromList(List<int>.generate(300, (i) => i % 200)), flush: true);
+      await fileC.writeAsBytes(Uint8List.fromList(List<int>.generate(180, (i) => i)), flush: true);
+
+      // Item A: imported with sourceAssetId (v1.3.0+).
+      await storageService.importFile(
+        sourceFile: fileA,
+        category: VaultCategory.pribadi,
+        mediaType: VaultMediaType.image,
+        originalName: 'IMG_0001.jpg',
+        sourceAssetId: 'gallery-id-A',
+        width: 800,
+        height: 600,
+      );
+
+      // Item B: imported WITHOUT sourceAssetId (simulating legacy v1.0–v1.2 backup).
+      await storageService.importFile(
+        sourceFile: fileB,
+        category: VaultCategory.pribadi,
+        mediaType: VaultMediaType.image,
+        originalName: 'IMG_0002.jpg',
+        width: 1080,
+        height: 1920,
+      );
+
+      final scan = await storageService.detectDuplicateAssets(<AssetEntity>[
+        // Matches Item A via sourceAssetId.
+        _FakeAssetEntity(
+          id: 'gallery-id-A',
+          typeInt: AssetType.image.index,
+          width: 800,
+          height: 600,
+          title: 'renamed_A.jpg',
+          originFile: fileA,
+        ),
+        // Matches legacy Item B via name + type + dimensions + byte size.
+        _FakeAssetEntity(
+          id: 'gallery-id-B',
+          typeInt: AssetType.image.index,
+          width: 1080,
+          height: 1920,
+          title: 'IMG_0002.jpg',
+          originFile: fileB,
+        ),
+        // Same name as Item B, DIFFERENT byte size -> NOT a duplicate!
+        _FakeAssetEntity(
+          id: 'gallery-id-B-diff',
+          typeInt: AssetType.image.index,
+          width: 1080,
+          height: 1920,
+          title: 'IMG_0002.jpg',
+          originFile: fileBModified,
+        ),
+        // Brand new file C.
+        _FakeAssetEntity(
+          id: 'gallery-id-C',
+          typeInt: AssetType.image.index,
+          width: 640,
+          height: 480,
+          title: 'IMG_0003.jpg',
+          originFile: fileC,
+        ),
+      ]);
+
+      expect(scan.hasDuplicates, isTrue);
+      expect(scan.allDuplicates, isFalse);
+      expect(scan.duplicateAssets.map((e) => e.id), <String>[
+        'gallery-id-A',
+        'gallery-id-B',
+      ]);
+      expect(scan.uniqueAssets.map((e) => e.id), <String>[
+        'gallery-id-B-diff',
+        'gallery-id-C',
+      ]);
+
+      // Verify isCancelled stops import gracefully after the first item.
+      var importedSoFar = 0;
+      final cancelRes = await storageService.importAssets(
+        assets: scan.uniqueAssets,
+        category: VaultCategory.other,
+        onProgress: (done, _) => importedSoFar = done,
+        isCancelled: () => importedSoFar >= 1,
+      );
+      expect(cancelRes.cancelled, isTrue);
+      expect(cancelRes.importedItems, hasLength(1));
+      expect(cancelRes.importedItems.single.sourceAssetId, 'gallery-id-B-diff');
+    });
   });
 }

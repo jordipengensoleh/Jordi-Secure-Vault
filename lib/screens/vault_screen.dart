@@ -14,6 +14,7 @@ import 'package:kurs_converter/services/app_services.dart';
 import 'package:kurs_converter/theme/app_theme.dart';
 import 'package:kurs_converter/widgets/hidden_apps_tab.dart';
 import 'package:kurs_converter/widgets/vault_album_dialogs.dart';
+import 'package:kurs_converter/widgets/vault_import_runner.dart';
 import 'package:kurs_converter/widgets/vault_item_actions_sheet.dart';
 import 'package:kurs_converter/widgets/vault_media_tile.dart';
 import 'package:material_ui/material_ui.dart';
@@ -167,8 +168,23 @@ class _VaultScreenState extends State<VaultScreen>
   Future<void> _onFabPressed() async {
     if (_isHiddenAppsTab) {
       await _onAddHiddenAppsPressed();
-    } else {
-      await _onImportPressed();
+      return;
+    }
+
+    final action = await showVaultAddActionsSheet(
+      context,
+      showCreateAlbum: true,
+      language: widget.services.localeService.language,
+    );
+    if (!mounted || action == null) return;
+
+    switch (action) {
+      case VaultAddAction.importMedia:
+        await _onImportPressed();
+      case VaultAddAction.backupGalleryAlbum:
+        await _onImportPressed(openGalleryAlbumsView: true);
+      case VaultAddAction.createAlbum:
+        await _createAlbum(_currentCategory);
     }
   }
 
@@ -323,20 +339,13 @@ class _VaultScreenState extends State<VaultScreen>
       return;
     }
 
-    VaultAlbum? targetAlbum;
-    final suggestedName = pickerResult.suggestedAlbumName?.trim();
-    if (suggestedName != null && suggestedName.isNotEmpty) {
-      targetAlbum = await widget.services.vaultStorageService.findOrCreateAlbum(
-        name: suggestedName,
-        category: targetCategory,
-      );
-      if (!mounted) return;
-    }
-
-    await _runImportFlow(
-      pickerResult.assets,
-      targetCategory,
-      targetAlbum: targetAlbum,
+    await runVaultEncryptedImport(
+      context: context,
+      services: widget.services,
+      selectedAssets: pickerResult.assets,
+      targetCategory: targetCategory,
+      suggestedAlbumName: pickerResult.suggestedAlbumName,
+      onVaultChanged: _loadAllItems,
     );
   }
 
@@ -365,137 +374,6 @@ class _VaultScreenState extends State<VaultScreen>
         ],
       ),
     );
-  }
-
-  Future<void> _runImportFlow(
-    List<AssetEntity> assets,
-    VaultCategory targetCategory, {
-    VaultAlbum? targetAlbum,
-  }) async {
-    final s = _s;
-    final ValueNotifier<({int done, int total})> progressNotifier =
-        ValueNotifier<({int done, int total})>((done: 0, total: assets.length));
-
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          title: Text(s.importingMediaTitle),
-          content: ValueListenableBuilder<({int done, int total})>(
-            valueListenable: progressNotifier,
-            builder: (context, progress, _) {
-              final double? value = progress.total > 0
-                  ? (progress.done / progress.total).clamp(0.0, 1.0)
-                  : null;
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    s.encryptingProgressDetail(progress.done, progress.total),
-                  ),
-                  const SizedBox(height: 16),
-                  LinearProgressIndicator(
-                    value: value,
-                    color: AppTheme.primaryBlue,
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-
-    ImportResult? result;
-    Object? importError;
-    try {
-      result = await widget.services.vaultStorageService.importAssets(
-        assets: assets,
-        category: targetCategory,
-        albumId: targetAlbum?.id,
-        onProgress: (int done, int total) {
-          progressNotifier.value = (done: done, total: total);
-        },
-      );
-    } catch (e) {
-      importError = e;
-    } finally {
-      if (mounted) {
-        Navigator.of(context, rootNavigator: true).pop();
-      }
-      progressNotifier.dispose();
-    }
-
-    if (!mounted) return;
-
-    if (importError != null || result == null) {
-      _showSnackBar(_s.importErrorDetail(importError ?? ''));
-      return;
-    }
-
-    await _loadAllItems();
-    if (!mounted) return;
-
-    final int importedCount = result.importedItems.length;
-    if (importedCount == 0) {
-      _showSnackBar(_s.noFilesImported);
-      return;
-    }
-
-    if (targetAlbum != null) {
-      _showSnackBar(
-        result.failedCount > 0
-            ? _s.importedToAlbumWithFailures(
-                importedCount,
-                targetAlbum.name,
-                result.failedCount,
-              )
-            : _s.importedToAlbumSuccess(importedCount, targetAlbum.name),
-      );
-    } else if (result.failedCount > 0) {
-      _showSnackBar(
-        _s.importedWithFailures(
-          importedCount,
-          targetCategory,
-          result.failedCount,
-        ),
-      );
-    } else {
-      _showSnackBar(_s.importedToCategory(importedCount, targetCategory));
-    }
-
-    if (result.sourceAssetIds.isNotEmpty) {
-      final bool shouldDeleteOriginals = await showDeleteOriginalAssetsDialog(
-        context,
-        count: result.sourceAssetIds.length,
-        language: widget.services.localeService.language,
-      );
-      if (!mounted) return;
-
-      if (shouldDeleteOriginals) {
-        try {
-          final bool deleted = await widget.services.autoLockService
-              .runWithAutoLockSuppressed(
-                () => widget.services.vaultStorageService.deleteOriginalAssets(
-                  result!.sourceAssetIds,
-                ),
-              );
-          if (!mounted) return;
-          if (deleted) {
-            _showSnackBar(_s.originalsDeletedSuccess);
-          } else {
-            _showSnackBar(_s.originalsDeleteCancelled);
-          }
-        } catch (e) {
-          if (!mounted) return;
-          _showSnackBar(_s.deleteOriginalsError(e));
-        }
-        await _loadAllItems();
-      }
-    }
   }
 
   Future<void> _openItem(VaultItem item, List<VaultItem> tabItems) async {
@@ -1019,17 +897,11 @@ class _VaultScreenState extends State<VaultScreen>
     final albums = _albumsFor(category);
 
     final albumStrip = VaultAlbumsStrip(
-      category: category,
       albums: albums,
       allCategoryItems: items,
       thumbnailCache: _thumbCache,
       loadThumbnail: widget.services.vaultStorageService.readThumbnailBytes,
       language: widget.services.localeService.language,
-      onCreateAlbum: () => _createAlbum(category),
-      onBackupGalleryAlbum: () => _onImportPressed(
-        categoryOverride: category,
-        openGalleryAlbumsView: true,
-      ),
       onOpenAlbum: _openAlbum,
       onRenameAlbum: _renameAlbum,
       onDeleteAlbum: _deleteAlbum,

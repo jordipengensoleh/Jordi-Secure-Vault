@@ -113,6 +113,7 @@ class VaultItem {
   final VaultMediaType mediaType;
   final VaultCategory category;
   final String? albumId;
+  final String? sourceAssetId;
   final int originalSizeBytes;
   final int encryptedSizeBytes;
   final int width;
@@ -131,6 +132,7 @@ class VaultItem {
     required this.mediaType,
     required this.category,
     this.albumId,
+    this.sourceAssetId,
     required this.originalSizeBytes,
     this.encryptedSizeBytes = 0,
     this.width = 0,
@@ -153,6 +155,7 @@ class VaultItem {
     VaultMediaType? mediaType,
     VaultCategory? category,
     Object? albumId = _sentinel,
+    Object? sourceAssetId = _sentinel,
     int? originalSizeBytes,
     int? encryptedSizeBytes,
     int? width,
@@ -177,6 +180,9 @@ class VaultItem {
       albumId: identical(albumId, _sentinel)
           ? this.albumId
           : albumId as String?,
+      sourceAssetId: identical(sourceAssetId, _sentinel)
+          ? this.sourceAssetId
+          : sourceAssetId as String?,
       originalSizeBytes: originalSizeBytes ?? this.originalSizeBytes,
       encryptedSizeBytes: encryptedSizeBytes ?? this.encryptedSizeBytes,
       width: width ?? this.width,
@@ -198,6 +204,7 @@ class VaultItem {
       'mediaType': mediaType.name,
       'category': category.folderName,
       if (albumId != null) 'albumId': albumId,
+      if (sourceAssetId != null) 'sourceAssetId': sourceAssetId,
       'originalSizeBytes': originalSizeBytes,
       'encryptedSizeBytes': encryptedSizeBytes,
       'width': width,
@@ -219,6 +226,7 @@ class VaultItem {
       mediaType: VaultMediaType.fromString(json['mediaType'] as String),
       category: VaultCategory.fromFolderName(json['category'] as String),
       albumId: json['albumId'] as String?,
+      sourceAssetId: json['sourceAssetId'] as String?,
       originalSizeBytes: (json['originalSizeBytes'] as num).toInt(),
       encryptedSizeBytes: (json['encryptedSizeBytes'] as num?)?.toInt() ?? 0,
       width: (json['width'] as num?)?.toInt() ?? 0,
@@ -242,6 +250,7 @@ class VaultItem {
         other.mediaType == mediaType &&
         other.category == category &&
         other.albumId == albumId &&
+        other.sourceAssetId == sourceAssetId &&
         other.originalSizeBytes == originalSizeBytes &&
         other.encryptedSizeBytes == encryptedSizeBytes &&
         other.width == width &&
@@ -262,6 +271,7 @@ class VaultItem {
         mediaType,
         category,
         albumId,
+        sourceAssetId,
         originalSizeBytes,
         encryptedSizeBytes,
         width,
@@ -343,10 +353,12 @@ class ImportResult {
   final List<VaultItem> importedItems;
   final List<String> sourceAssetIds;
   final int failedCount;
+  final bool cancelled;
 
   const ImportResult({
     required this.importedItems,
     required this.sourceAssetIds,
     this.failedCount = 0,
+    this.cancelled = false,
   });
 }

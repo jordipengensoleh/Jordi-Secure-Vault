@@ -687,4 +687,68 @@ class AppStrings {
           ? '$count file disimpan ke album "$albumName" ($failed gagal).'
           : '$count files saved to album "$albumName" ($failed failed).';
   String get targetAlbumLockedPrefix => isId ? 'Album:' : 'Album:';
+
+  // ---------------------------------------------------------------------------
+  // Commercial Backup Hardening: Keep Screen Awake, Duplicates, Clean FAB (v1.3.0)
+  // ---------------------------------------------------------------------------
+  String get addToVaultSheetTitle =>
+      isId ? 'Tambah ke Brankas' : 'Add to Vault';
+  String get fabImportMediaTitle =>
+      isId ? 'Impor Foto / Video' : 'Import Photos / Videos';
+  String get fabImportMediaSubtitle => isId
+      ? 'Pilih media satuan atau Pilih Semua dari galeri'
+      : 'Pick individual media or Select All from gallery';
+  String get fabBackupAlbumTitle =>
+      isId ? 'Backup Album Galeri' : 'Backup Gallery Album';
+  String get fabBackupAlbumSubtitle => isId
+      ? 'Enkripsi satu album galeri penuh sekaligus'
+      : 'Encrypt an entire gallery album in one tap';
+  String get fabCreateAlbumTitle =>
+      isId ? 'Buat Album Baru' : 'Create New Album';
+  String get fabCreateAlbumSubtitle => isId
+      ? 'Buat folder khusus untuk merapikan isi brankas'
+      : 'Create a custom folder to organize vault items';
+
+  String get keepScreenAwakeLabel =>
+      isId ? 'Biarkan layar tetap menyala' : 'Keep screen awake';
+  String get keepScreenAwakeSubtitle => isId
+      ? 'Cegah layar mati otomatis selama proses backup'
+      : 'Prevent screen timeout while backup is running';
+  String get stopBackupButton => isId ? 'Hentikan' : 'Stop';
+  String get stoppingBackupHint =>
+      isId ? 'Menghentikan setelah file saat ini...' : 'Stopping after current file...';
+  String backupStoppedSummary(int savedCount, int totalCount) => isId
+      ? 'Backup dihentikan. $savedCount dari $totalCount file sudah aman tersimpan di brankas.'
+      : 'Backup stopped. $savedCount of $totalCount files were safely saved to the vault.';
+
+  String get checkingDuplicatesMessage => isId
+      ? 'Memeriksa potensi file duplikat di brankas...'
+      : 'Checking for duplicate files in the vault...';
+  String get duplicateWarningTitle =>
+      isId ? 'Terdeteksi File Duplikat' : 'Duplicate Files Detected';
+  String duplicatePartialBody(int duplicateCount, int newCount) => isId
+      ? 'Ditemukan $duplicateCount file yang sudah ada sebelumnya di dalam brankas, dan $newCount file baru yang belum di-backup.\n\nDisarankan lewati file yang sudah ada agar penyimpanan tidak ganda.'
+      : 'Found $duplicateCount files that already exist inside the vault, plus $newCount new files not yet backed up.\n\nSkipping existing files is recommended to avoid duplicate storage.';
+  String duplicateAllBody(int duplicateCount) => isId
+      ? 'Seluruh $duplicateCount file yang dipilih sudah ada sebelumnya di dalam brankas.\n\nAnda dapat melewati semuanya, menghapus file aslinya yang masih tersisa di galeri, atau tetap mengimpor sebagai salinan.'
+      : 'All $duplicateCount selected files already exist inside the vault.\n\nYou can skip them, delete the remaining originals from your gallery, or still import copies.';
+  String skipExistingImportNewButton(int newCount) => isId
+      ? 'Lewati yang Sudah Ada (Impor $newCount Baru)'
+      : 'Skip Existing (Import $newCount New)';
+  String get skipExistingCloseButton =>
+      isId ? 'Lewati Semua' : 'Skip All';
+  String importAllAnywayButton(int totalCount) => isId
+      ? 'Tetap Impor Semua ($totalCount)'
+      : 'Import All Anyway ($totalCount)';
+  String deleteAlreadyBackedUpOriginalsButton(int count) => isId
+      ? 'Hapus $count File Asli di Galeri'
+      : 'Delete $count Originals in Gallery';
+  String deleteOriginalWithSkippedBody(
+    int newlyImported,
+    int skippedExisting,
+    int totalToDelete,
+  ) =>
+      isId
+          ? '$newlyImported file baru berhasil dienkripsi dan $skippedExisting file lainnya sudah tersimpan di brankas (total $totalToDelete file aman di brankas).\n\nHapus $totalToDelete file aslinya dari galeri publik agar tidak lagi terlihat di galeri?'
+          : '$newlyImported new files were encrypted and $skippedExisting others are already saved in the vault ($totalToDelete files safely backed up).\n\nDelete all $totalToDelete originals from the public gallery?';
 }

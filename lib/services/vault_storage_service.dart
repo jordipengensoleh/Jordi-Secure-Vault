@@ -19,6 +19,25 @@ typedef MediaExportHandler = Future<String> Function(
 );
 typedef OriginalAssetDeleter = Future<bool> Function(List<String> assetIds);
 
+/// Result of scanning candidate gallery [AssetEntity] items against existing
+/// encrypted items in the vault before importing.
+class DuplicateScanResult {
+  const DuplicateScanResult({
+    required this.uniqueAssets,
+    required this.duplicateAssets,
+    required this.duplicateSourceAssetIds,
+  });
+
+  final List<AssetEntity> uniqueAssets;
+  final List<AssetEntity> duplicateAssets;
+  final List<String> duplicateSourceAssetIds;
+
+  bool get hasDuplicates => duplicateAssets.isNotEmpty;
+  bool get allDuplicates =>
+      duplicateAssets.isNotEmpty && uniqueAssets.isEmpty;
+  int get totalCount => uniqueAssets.length + duplicateAssets.length;
+}
+
 class VaultStorageService {
   static const String mediaExportChannelName =
       'com.kursconverter.app/media_export';
@@ -40,7 +59,7 @@ class VaultStorageService {
   List<VaultAlbum> _albums = <VaultAlbum>[];
   bool _initialized = false;
   Future<void>? _initFuture;
-  Future<void> _mutationQueue = Future<void>.value();
+  Future<void>? _mutationQueue;
 
   VaultStorageService({
     required this._cryptoService,
@@ -304,23 +323,195 @@ class VaultStorageService {
   }
 
   // ---------------------------------------------------------------------------
-  // Import / Export / Media Operations
+  // Duplicate Detection & Import / Export / Media Operations
   // ---------------------------------------------------------------------------
+
+  /// Scans candidate gallery [AssetEntity] objects against all items currently
+  /// encrypted in the vault.
+  ///
+  /// Matches via:
+  /// 1. Exact `sourceAssetId` (`asset.id`) for items imported in v1.3.0+, OR
+  /// 2. Backwards-compatible metadata fingerprint (`originalName` + `mediaType`
+  ///    + dimensions/duration + file size when available) so files already
+  ///    backed up in earlier versions (v1.0–v1.2) are accurately caught too.
+  Future<DuplicateScanResult> detectDuplicateAssets(
+    List<AssetEntity> candidates,
+  ) async {
+    await init();
+    if (candidates.isEmpty || _items.isEmpty) {
+      return DuplicateScanResult(
+        uniqueAssets: List<AssetEntity>.unmodifiable(candidates),
+        duplicateAssets: const <AssetEntity>[],
+        duplicateSourceAssetIds: const <String>[],
+      );
+    }
+
+    final existingAssetIds = <String>{};
+    final existingByLowerName = <String, List<VaultItem>>{};
+    for (final item in _items) {
+      final srcId = item.sourceAssetId?.trim();
+      if (srcId != null && srcId.isNotEmpty) {
+        existingAssetIds.add(srcId);
+      }
+      final key = item.originalName.trim().toLowerCase();
+      if (key.isNotEmpty) {
+        existingByLowerName.putIfAbsent(key, () => <VaultItem>[]).add(item);
+      }
+    }
+
+    final uniqueAssets = <AssetEntity>[];
+    final duplicateAssets = <AssetEntity>[];
+    final duplicateSourceAssetIds = <String>[];
+
+    for (final asset in candidates) {
+      // Fast O(1) match by MediaStore asset ID.
+      if (asset.id.isNotEmpty && existingAssetIds.contains(asset.id)) {
+        duplicateAssets.add(asset);
+        duplicateSourceAssetIds.add(asset.id);
+        continue;
+      }
+
+      if (asset.type != AssetType.image && asset.type != AssetType.video) {
+        uniqueAssets.add(asset);
+        continue;
+      }
+
+      final mediaType = asset.type == AssetType.video
+          ? VaultMediaType.video
+          : VaultMediaType.image;
+      final candidateName = await _resolveCandidateAssetName(asset);
+      final nameMatches = candidateName.isEmpty
+          ? null
+          : existingByLowerName[candidateName.toLowerCase()];
+
+      if (nameMatches == null || nameMatches.isEmpty) {
+        uniqueAssets.add(asset);
+        continue;
+      }
+
+      final candidateWidth =
+          asset.orientatedWidth > 0 ? asset.orientatedWidth : asset.width;
+      final candidateHeight =
+          asset.orientatedHeight > 0 ? asset.orientatedHeight : asset.height;
+      final candidateDurationMs =
+          mediaType == VaultMediaType.video ? asset.duration * 1000 : 0;
+
+      int? cachedFileSize;
+      var loadedFileSize = false;
+      var matchedDuplicate = false;
+
+      for (final existing in nameMatches) {
+        if (existing.mediaType != mediaType) continue;
+
+        // If dimensions exist on both sides and disagree, they are different files.
+        if (existing.width > 0 &&
+            existing.height > 0 &&
+            candidateWidth > 0 &&
+            candidateHeight > 0) {
+          final sameOrientation =
+              existing.width == candidateWidth &&
+              existing.height == candidateHeight;
+          final rotatedMatch =
+              existing.width == candidateHeight &&
+              existing.height == candidateWidth;
+          if (!sameOrientation && !rotatedMatch) {
+            continue;
+          }
+        }
+
+        if (mediaType == VaultMediaType.video &&
+            existing.durationMs > 0 &&
+            candidateDurationMs > 0 &&
+            (existing.durationMs - candidateDurationMs).abs() > 1500) {
+          continue;
+        }
+
+        // Confirm byte size when available (only hits stat() for name matches).
+        if (!loadedFileSize) {
+          loadedFileSize = true;
+          try {
+            final file = await asset.originFile;
+            if (file != null && await file.exists()) {
+              cachedFileSize = await file.length();
+            }
+          } catch (_) {
+            cachedFileSize = null;
+          }
+        }
+
+        if (cachedFileSize != null && existing.originalSizeBytes > 0) {
+          if (cachedFileSize == existing.originalSizeBytes) {
+            matchedDuplicate = true;
+            break;
+          }
+        } else {
+          // Fallback when file size is unavailable (same name + type + dims).
+          matchedDuplicate = true;
+          break;
+        }
+      }
+
+      if (matchedDuplicate) {
+        duplicateAssets.add(asset);
+        if (asset.id.isNotEmpty) {
+          duplicateSourceAssetIds.add(asset.id);
+        }
+      } else {
+        uniqueAssets.add(asset);
+      }
+    }
+
+    return DuplicateScanResult(
+      uniqueAssets: List<AssetEntity>.unmodifiable(uniqueAssets),
+      duplicateAssets: List<AssetEntity>.unmodifiable(duplicateAssets),
+      duplicateSourceAssetIds: List<String>.unmodifiable(
+        duplicateSourceAssetIds,
+      ),
+    );
+  }
+
+  Future<String> _resolveCandidateAssetName(AssetEntity asset) async {
+    final direct = asset.title?.trim();
+    if (direct != null && direct.isNotEmpty) {
+      return direct;
+    }
+    try {
+      final asyncTitle = (await asset.titleAsync).trim();
+      if (asyncTitle.isNotEmpty) {
+        return asyncTitle;
+      }
+    } catch (_) {
+      // Ignore and try originFile basename.
+    }
+    try {
+      final file = await asset.originFile;
+      if (file != null) {
+        return p.basename(file.path).trim();
+      }
+    } catch (_) {}
+    return '';
+  }
 
   Future<ImportResult> importAssets({
     required List<AssetEntity> assets,
     required VaultCategory category,
     String? albumId,
     void Function(int done, int total)? onProgress,
+    bool Function()? isCancelled,
   }) async {
     await init();
 
     final importedItems = <VaultItem>[];
     final sourceAssetIds = <String>[];
     var failedCount = 0;
+    var wasCancelled = false;
     final total = assets.length;
 
     for (var i = 0; i < total; i++) {
+      if (isCancelled?.call() == true) {
+        wasCancelled = true;
+        break;
+      }
       final asset = assets[i];
       try {
         if (asset.type != AssetType.image && asset.type != AssetType.video) {
@@ -370,6 +561,7 @@ class VaultStorageService {
           category: category,
           mediaType: mediaType,
           albumId: albumId,
+          sourceAssetId: asset.id,
           originalName: originalName,
           mimeType: mimeType,
           thumbnailBytes: thumbBytes,
@@ -391,6 +583,7 @@ class VaultStorageService {
       importedItems: List<VaultItem>.unmodifiable(importedItems),
       sourceAssetIds: List<String>.unmodifiable(sourceAssetIds),
       failedCount: failedCount,
+      cancelled: wasCancelled,
     );
   }
 
@@ -401,6 +594,7 @@ class VaultStorageService {
     required VaultCategory category,
     required VaultMediaType mediaType,
     String? albumId,
+    String? sourceAssetId,
     String? originalName,
     String? mimeType,
     Uint8List? thumbnailBytes,
@@ -459,6 +653,7 @@ class VaultStorageService {
         mediaType: mediaType,
         category: category,
         albumId: albumId,
+        sourceAssetId: sourceAssetId,
         originalSizeBytes: encryptedMeta.originalSize,
         encryptedSizeBytes: encryptedMeta.encryptedSize,
         width: width,
@@ -855,13 +1050,23 @@ class VaultStorageService {
   }
 
   Future<T> _runSerializedMutation<T>(Future<T> Function() action) {
+    final previous = _mutationQueue;
     final completer = Completer<T>();
-    _mutationQueue = _mutationQueue.then((_) async {
+    Future<void> run() async {
       try {
         final result = await action();
         completer.complete(result);
       } catch (e, st) {
         completer.completeError(e, st);
+      }
+    }
+
+    final Future<void> next =
+        previous == null ? run() : previous.then((_) => run());
+    _mutationQueue = next;
+    next.whenComplete(() {
+      if (identical(_mutationQueue, next)) {
+        _mutationQueue = null;
       }
     });
     return completer.future;

@@ -8,6 +8,7 @@ import 'package:kurs_converter/screens/media_picker_screen.dart';
 import 'package:kurs_converter/screens/vault_album_screen.dart';
 import 'package:kurs_converter/screens/vault_screen.dart';
 import 'package:kurs_converter/services/app_services.dart';
+import 'package:kurs_converter/services/screen_wake_service.dart';
 import 'package:kurs_converter/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -107,6 +108,7 @@ Future<void> _pumpUntil(
 void main() {
   late Directory tempDir;
   late Directory galleryDir;
+  late List<File> galleryFiles;
   late List<AssetEntity> fakeAssets;
   late List<AssetPathEntity> fakeGalleryAlbums;
 
@@ -114,10 +116,14 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('kurs_albums_ui_test_');
     galleryDir = await Directory(p.join(tempDir.path, 'gallery')).create();
 
+    galleryFiles = <File>[];
     fakeAssets = <AssetEntity>[];
     for (var i = 1; i <= 4; i++) {
       final file = File(p.join(galleryDir.path, 'wa_photo_$i.png'));
-      await file.writeAsBytes(_validPng, flush: true);
+      // Slightly distinct lengths so legacy duplicate check distinguishes files cleanly.
+      final bytes = Uint8List.fromList(<int>[..._validPng, ...List<int>.filled(i * 4, i)]);
+      await file.writeAsBytes(bytes, flush: true);
+      galleryFiles.add(file);
       fakeAssets.add(
         _FakeGalleryAsset(
           id: 'asset_$i',
@@ -287,13 +293,15 @@ void main() {
     );
   });
 
-  group('VaultScreen custom albums & gallery album backup end-to-end', () {
+  group('VaultScreen clean FAB menu, albums, duplicate detection & keep-awake', () {
     testWidgets(
-      'creates, opens, renames, deletes vault albums and backs up gallery album into vault album',
+      'keeps header clean, creates album & backs up gallery album via unified + FAB with keep-awake',
       (WidgetTester tester) async {
+        final wakeService = ScreenWakeService.inMemory();
         final services = AppServices.createForTesting(
           baseDirectory: tempDir,
           originalAssetDeleter: (_) async => true,
+          screenWakeService: wakeService,
         );
         await tester.runAsync(() async {
           await services.pinService.ensureInitialized();
@@ -311,14 +319,24 @@ void main() {
         );
         await _pumpUntil(
           tester,
-          () => find
-              .byKey(const Key('create_album_button_pribadi'))
-              .evaluate()
-              .isNotEmpty,
+          () =>
+              find.byType(CircularProgressIndicator).evaluate().isEmpty &&
+              find.byKey(const Key('vault_fab')).evaluate().isNotEmpty,
         );
 
-        // 1. Create custom album "Dokumen Bank".
-        await tester.tap(find.byKey(const Key('create_album_button_pribadi')));
+        // Header stays clean: old card buttons above files must NOT exist.
+        expect(find.byKey(const Key('create_album_button_pribadi')), findsNothing);
+        expect(
+          find.byKey(const Key('backup_gallery_album_button_pribadi')),
+          findsNothing,
+        );
+
+        // 1. Create custom album "Dokumen Bank" via unified + FAB sheet.
+        await tester.tap(find.byKey(const Key('vault_fab')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('vault_add_actions_sheet')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('fab_action_create_album')));
         await tester.pumpAndSettle();
         await tester.enterText(
           find.byKey(const Key('album_name_input')),
@@ -334,10 +352,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Dokumen Bank'), findsOneWidget);
 
-        // 2. Tap "Backup Album Galeri" -> backup "WhatsApp Images" -> encrypts all 4 photos into vault album!
-        await tester.tap(
-          find.byKey(const Key('backup_gallery_album_button_pribadi')),
-        );
+        // 2. Tap + FAB -> "Backup Album Galeri" -> backup "WhatsApp Images".
+        await tester.tap(find.byKey(const Key('vault_fab')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('fab_action_backup_album')));
         await _pumpUntil(
           tester,
           () => find
@@ -362,7 +380,11 @@ void main() {
           () => find.text('WhatsApp Images').evaluate().isNotEmpty,
         );
 
-        // Verify vault album "WhatsApp Images" was created with all 4 encrypted items.
+        // Screen wake was turned ON during backup and ALWAYS turned OFF afterward!
+        expect(wakeService.history, contains(true));
+        expect(wakeService.isKeepingAwake, isFalse);
+
+        // Verify vault album "WhatsApp Images" has all 4 encrypted items.
         final albums = await tester.runAsync(
           () => services.vaultStorageService.listAlbums(VaultCategory.pribadi),
         );
@@ -372,7 +394,7 @@ void main() {
         );
         expect(waItems, hasLength(4));
 
-        // 3. Open the "WhatsApp Images" album card -> shows VaultAlbumScreen with 4 items.
+        // 3. Open the "WhatsApp Images" album card -> shows VaultAlbumScreen.
         await tester.tap(find.byKey(Key('vault_album_card_${waAlbum.id}')));
         await _pumpUntil(
           tester,
@@ -380,6 +402,157 @@ void main() {
         );
         expect(find.byType(VaultAlbumScreen), findsOneWidget);
         expect(find.text('Pribadi • 4 item'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'warns on partial duplicates, skips existing files, and cleans up all backed-up originals',
+      (WidgetTester tester) async {
+        final deletedOriginalIds = <String>[];
+        final wakeService = ScreenWakeService.inMemory();
+        final services = AppServices.createForTesting(
+          baseDirectory: tempDir,
+          screenWakeService: wakeService,
+          originalAssetDeleter: (ids) async {
+            deletedOriginalIds.addAll(ids);
+            return true;
+          },
+        );
+
+        // Pre-seed 2 of the 4 gallery photos (simulating interrupted backup at 50%!).
+        await tester.runAsync(() async {
+          await services.pinService.ensureInitialized();
+          await services.vaultStorageService.init();
+          final album = await services.vaultStorageService.createAlbum(
+            name: 'WhatsApp Images',
+            category: VaultCategory.pribadi,
+          );
+          // Photo 1: imported with sourceAssetId.
+          await services.vaultStorageService.importFile(
+            sourceFile: galleryFiles[0],
+            category: VaultCategory.pribadi,
+            mediaType: VaultMediaType.image,
+            albumId: album.id,
+            sourceAssetId: 'asset_1',
+            originalName: 'wa_photo_1.png',
+            width: 100,
+            height: 100,
+          );
+          // Photo 2: imported WITHOUT sourceAssetId (pre-v1.3.0 legacy item).
+          await services.vaultStorageService.importFile(
+            sourceFile: galleryFiles[1],
+            category: VaultCategory.pribadi,
+            mediaType: VaultMediaType.image,
+            albumId: album.id,
+            originalName: 'wa_photo_2.png',
+            width: 100,
+            height: 100,
+          );
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: VaultScreen(
+              services: services,
+              galleryAlbumsLoader: (_) async => fakeGalleryAlbums,
+            ),
+          ),
+        );
+        await _pumpUntil(
+          tester,
+          () =>
+              find.byType(CircularProgressIndicator).evaluate().isEmpty &&
+              find.byKey(const Key('vault_fab')).evaluate().isNotEmpty,
+        );
+
+        // Retry backing up the full 4-photo album "WhatsApp Images".
+        await tester.tap(find.byKey(const Key('vault_fab')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('fab_action_backup_album')));
+        await _pumpUntil(
+          tester,
+          () => find
+              .byKey(const Key('backup_gallery_album_wa'))
+              .evaluate()
+              .isNotEmpty,
+        );
+        await tester.tap(find.byKey(const Key('backup_gallery_album_wa')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('confirm_backup_album_button')));
+
+        // Duplicate warning popup must appear identifying 2 existing + 2 new!
+        await _pumpUntil(
+          tester,
+          () => find
+              .byKey(const Key('duplicate_warning_dialog'))
+              .evaluate()
+              .isNotEmpty,
+        );
+        expect(find.text('Terdeteksi File Duplikat'), findsOneWidget);
+        expect(find.textContaining('2 file yang sudah ada'), findsOneWidget);
+        expect(
+          find.text('Lewati yang Sudah Ada (Impor 2 Baru)'),
+          findsOneWidget,
+        );
+
+        // Tap "Lewati yang Sudah Ada (Impor 2 Baru)".
+        await tester.tap(find.byKey(const Key('duplicate_skip_button')));
+
+        // Wait for import of the 2 new files -> delete-originals confirmation appears.
+        await _pumpUntil(
+          tester,
+          () => find.text('Hapus Asli').evaluate().isNotEmpty,
+          maxRounds: 140,
+        );
+        expect(find.textContaining('2 file baru berhasil dienkripsi'), findsOneWidget);
+
+        // Confirm deleting all 4 originals (2 newly imported + 2 already in vault).
+        await tester.tap(find.text('Hapus Asli'));
+        await _pumpUntil(
+          tester,
+          () =>
+              deletedOriginalIds.length == 4 &&
+              find.text('Hapus Asli').evaluate().isEmpty &&
+              find.byType(CircularProgressIndicator).evaluate().isEmpty,
+        );
+        await tester.pumpAndSettle();
+
+        // Vault now has exactly 4 items (zero duplicates!) and all 4 gallery originals cleaned up.
+        final allItems = await tester.runAsync(
+          () => services.vaultStorageService.listAllItems(),
+        );
+        expect(allItems, hasLength(4));
+        expect(
+          deletedOriginalIds.toSet(),
+          equals(<String>{'asset_1', 'asset_2', 'asset_3', 'asset_4'}),
+        );
+        expect(wakeService.isKeepingAwake, isFalse);
+
+        // Re-running backup when ALL 4 already exist shows all-duplicates dialog.
+        await tester.tap(find.byKey(const Key('vault_fab')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('fab_action_backup_album')));
+        await _pumpUntil(
+          tester,
+          () => find
+              .byKey(const Key('backup_gallery_album_wa'))
+              .evaluate()
+              .isNotEmpty,
+        );
+        await tester.tap(find.byKey(const Key('backup_gallery_album_wa')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('confirm_backup_album_button')));
+        await _pumpUntil(
+          tester,
+          () => find
+              .byKey(const Key('duplicate_delete_originals_button'))
+              .evaluate()
+              .isNotEmpty,
+        );
+        expect(find.text('Hapus 4 File Asli di Galeri'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('duplicate_skip_button')));
+        await tester.pumpAndSettle();
       },
     );
   });

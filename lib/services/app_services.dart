@@ -7,6 +7,7 @@ import 'hidden_apps_service.dart';
 import 'local_video_server.dart';
 import 'locale_service.dart';
 import 'pin_service.dart';
+import 'screen_wake_service.dart';
 import 'secure_key_value_store.dart';
 import 'vault_storage_service.dart';
 
@@ -19,6 +20,7 @@ class AppServices {
   final LocaleService localeService;
   final ExchangeRateService exchangeRateService;
   final HiddenAppsService hiddenAppsService;
+  final ScreenWakeService screenWakeService;
 
   const AppServices({
     required this.pinService,
@@ -29,6 +31,7 @@ class AppServices {
     required this.localeService,
     required this.exchangeRateService,
     required this.hiddenAppsService,
+    required this.screenWakeService,
   });
 
   static AppServices createDefault() {
@@ -46,6 +49,7 @@ class AppServices {
     final hiddenAppsService = HiddenAppsService(
       cryptoService: cryptoService,
     );
+    final screenWakeService = ScreenWakeService();
 
     return AppServices(
       pinService: pinService,
@@ -56,6 +60,7 @@ class AppServices {
       localeService: localeService,
       exchangeRateService: exchangeRateService,
       hiddenAppsService: hiddenAppsService,
+      screenWakeService: screenWakeService,
     );
   }
 
@@ -68,6 +73,7 @@ class AppServices {
     ExchangeRateHttpFetcher? exchangeRateHttpFetcher,
     bool autoFetchRatesOnLaunch = false,
     AppHiderPlatformAdapter? appHiderPlatform,
+    ScreenWakeService? screenWakeService,
   }) {
     final pinService = PinService.inMemory(initialPin: initialPin);
     final cryptoService = CryptoService.inMemory();
@@ -106,6 +112,7 @@ class AppServices {
       localeService: localeService,
       exchangeRateService: exchangeRateService,
       hiddenAppsService: hiddenAppsService,
+      screenWakeService: screenWakeService ?? ScreenWakeService.inMemory(),
     );
   }
 }

@@ -267,7 +267,7 @@ class HiddenAppsService extends ChangeNotifier {
   final Set<String> _temporarilyUnhiddenPackages = <String>{};
   String? _launchingPackageGuard;
   bool _pausedWhileAppLaunched = false;
-  Future<void> _saveQueue = Future<void>.value();
+  Future<void>? _saveQueue;
   int _saveCounter = 0;
 
   HiddenAppsService({
@@ -596,7 +596,7 @@ class HiddenAppsService extends ChangeNotifier {
       'entries': _entries.map((e) => e.toJson()).toList(growable: false),
     });
     final writeId = ++_saveCounter;
-    final next = _saveQueue.then((_) async {
+    Future<void> writeTask() async {
       final file = await _resolveDataFile();
       final plainBytes = Uint8List.fromList(utf8.encode(snapshotPayload));
       final encrypted =
@@ -607,8 +607,17 @@ class HiddenAppsService extends ChangeNotifier {
         await file.delete();
       }
       await tmpFile.rename(file.path);
+    }
+
+    final previous = _saveQueue;
+    final next = previous == null ? writeTask() : previous.then((_) => writeTask());
+    final tracked = next.catchError((Object _) {});
+    _saveQueue = tracked;
+    tracked.whenComplete(() {
+      if (identical(_saveQueue, tracked)) {
+        _saveQueue = null;
+      }
     });
-    _saveQueue = next.catchError((Object _) {});
     return next;
   }
 }

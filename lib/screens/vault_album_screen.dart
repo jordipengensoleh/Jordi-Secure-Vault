@@ -6,6 +6,7 @@ import 'package:kurs_converter/screens/video_viewer_screen.dart';
 import 'package:kurs_converter/services/app_services.dart';
 import 'package:kurs_converter/theme/app_theme.dart';
 import 'package:kurs_converter/widgets/vault_album_dialogs.dart';
+import 'package:kurs_converter/widgets/vault_import_runner.dart';
 import 'package:kurs_converter/widgets/vault_item_actions_sheet.dart';
 import 'package:kurs_converter/widgets/vault_media_tile.dart';
 import 'package:material_ui/material_ui.dart';
@@ -121,6 +122,23 @@ class _VaultAlbumScreenState extends State<VaultAlbumScreen> {
     Navigator.of(context).pop<bool>(true);
   }
 
+  Future<void> _onFabPressed() async {
+    final action = await showVaultAddActionsSheet(
+      context,
+      showCreateAlbum: false,
+      language: widget.services.localeService.language,
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case VaultAddAction.importMedia:
+        await _onImportPressed();
+      case VaultAddAction.backupGalleryAlbum:
+        await _onImportPressed(openGalleryAlbumsView: true);
+      case VaultAddAction.createAlbum:
+        break;
+    }
+  }
+
   Future<void> _onImportPressed({bool openGalleryAlbumsView = false}) async {
     if (widget.galleryAlbumsLoader == null) {
       PermissionState permission;
@@ -178,117 +196,16 @@ class _VaultAlbumScreenState extends State<VaultAlbumScreen> {
 
     if (!mounted || result == null || result.assets.isEmpty) return;
 
-    await _runImportFlow(result.assets);
-  }
-
-  Future<void> _runImportFlow(List<AssetEntity> assets) async {
-    final s = _s;
-    final progressNotifier = ValueNotifier<({int done, int total})>(
-      (done: 0, total: assets.length),
-    );
-
-    showDialog<void>(
+    final changed = await runVaultEncryptedImport(
       context: context,
-      barrierDismissible: false,
-      builder: (ctx) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          title: Text(s.importingMediaTitle),
-          content: ValueListenableBuilder<({int done, int total})>(
-            valueListenable: progressNotifier,
-            builder: (context, progress, _) {
-              final double? value = progress.total > 0
-                  ? (progress.done / progress.total).clamp(0.0, 1.0)
-                  : null;
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    s.encryptingProgressDetail(progress.done, progress.total),
-                  ),
-                  const SizedBox(height: 16),
-                  LinearProgressIndicator(
-                    value: value,
-                    color: AppTheme.primaryBlue,
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
+      services: widget.services,
+      selectedAssets: result.assets,
+      targetCategory: _album.category,
+      targetAlbum: _album,
+      onVaultChanged: _loadAlbumItems,
     );
-
-    ImportResult? importResult;
-    Object? importError;
-    try {
-      importResult = await widget.services.vaultStorageService.importAssets(
-        assets: assets,
-        category: _album.category,
-        albumId: _album.id,
-        onProgress: (done, total) {
-          progressNotifier.value = (done: done, total: total);
-        },
-      );
-    } catch (e) {
-      importError = e;
-    } finally {
-      if (mounted) {
-        Navigator.of(context, rootNavigator: true).pop();
-      }
-      progressNotifier.dispose();
-    }
-
-    if (!mounted) return;
-    if (importError != null || importResult == null) {
-      _showSnack(_s.importErrorDetail(importError ?? ''));
-      return;
-    }
-
-    _hasChanges = true;
-    await _loadAlbumItems();
-    if (!mounted) return;
-
-    final count = importResult.importedItems.length;
-    if (count == 0) {
-      _showSnack(_s.noFilesImported);
-      return;
-    }
-
-    _showSnack(
-      importResult.failedCount > 0
-          ? _s.importedToAlbumWithFailures(
-              count,
-              _album.name,
-              importResult.failedCount,
-            )
-          : _s.importedToAlbumSuccess(count, _album.name),
-    );
-
-    if (importResult.sourceAssetIds.isNotEmpty) {
-      final shouldDelete = await showDeleteOriginalAssetsDialog(
-        context,
-        count: importResult.sourceAssetIds.length,
-        language: widget.services.localeService.language,
-      );
-      if (!mounted || !shouldDelete) return;
-
-      try {
-        final deleted = await widget.services.autoLockService
-            .runWithAutoLockSuppressed(
-              () => widget.services.vaultStorageService.deleteOriginalAssets(
-                importResult!.sourceAssetIds,
-              ),
-            );
-        if (!mounted) return;
-        _showSnack(
-          deleted ? _s.originalsDeletedSuccess : _s.originalsDeleteCancelled,
-        );
-      } catch (e) {
-        if (!mounted) return;
-        _showSnack(_s.deleteOriginalsError(e));
-      }
+    if (changed) {
+      _hasChanges = true;
     }
   }
 
@@ -643,13 +560,6 @@ class _VaultAlbumScreenState extends State<VaultAlbumScreen> {
                   ],
                 ),
                 actions: [
-                  IconButton(
-                    key: const Key('album_backup_gallery_button'),
-                    icon: const Icon(Icons.backup_outlined),
-                    tooltip: s.backupGalleryAlbumButton,
-                    onPressed: () =>
-                        _onImportPressed(openGalleryAlbumsView: true),
-                  ),
                   PopupMenuButton<String>(
                     key: const Key('album_detail_menu'),
                     icon: const Icon(Icons.more_vert_rounded),
@@ -789,7 +699,7 @@ class _VaultAlbumScreenState extends State<VaultAlbumScreen> {
                 backgroundColor: AppTheme.primaryBlue,
                 foregroundColor: Colors.white,
                 tooltip: s.importMediaTooltip,
-                onPressed: () => _onImportPressed(),
+                onPressed: _onFabPressed,
                 child: const Icon(Icons.add),
               ),
       ),

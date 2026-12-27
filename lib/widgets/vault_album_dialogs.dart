@@ -269,136 +269,70 @@ Future<VaultAlbumSelection?> showChooseVaultAlbumSheet(
   );
 }
 
-/// Top album strip displayed inside `Pribadi` and `Other` vault tabs with
-/// `+ Buat Album`, `Backup Album Galeri`, and horizontal vault album cards.
+/// Compact horizontal album cards strip displayed inside `Pribadi` and `Other`
+/// vault tabs ONLY when custom albums exist (keeping the header clean since the
+/// `+` FAB handles creating albums and backing up gallery albums).
 class VaultAlbumsStrip extends StatelessWidget {
   const VaultAlbumsStrip({
     super.key,
-    required this.category,
     required this.albums,
     required this.allCategoryItems,
     required this.thumbnailCache,
     required this.loadThumbnail,
     required this.language,
-    required this.onCreateAlbum,
-    required this.onBackupGalleryAlbum,
     required this.onOpenAlbum,
     required this.onRenameAlbum,
     required this.onDeleteAlbum,
   });
 
-  final VaultCategory category;
   final List<VaultAlbum> albums;
   final List<VaultItem> allCategoryItems;
   final VaultThumbnailMemoryCache thumbnailCache;
   final Future<Uint8List?> Function(VaultItem item) loadThumbnail;
   final AppLanguage language;
-  final VoidCallback onCreateAlbum;
-  final VoidCallback onBackupGalleryAlbum;
   final ValueChanged<VaultAlbum> onOpenAlbum;
   final ValueChanged<VaultAlbum> onRenameAlbum;
   final ValueChanged<VaultAlbum> onDeleteAlbum;
 
   @override
   Widget build(BuildContext context) {
+    if (albums.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
     final s = AppStrings(language);
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: const BoxDecoration(
         color: Color(0xFF131F33),
         border: Border(bottom: BorderSide(color: Color(0xFF223350))),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: Key('create_album_button_${category.folderName}'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: const BorderSide(color: Color(0xFF3A527A)),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                  ),
-                  onPressed: onCreateAlbum,
-                  icon: const Icon(
-                    Icons.create_new_folder_outlined,
-                    size: 17,
-                    color: Color(0xFF64B5F6),
-                  ),
-                  label: Text(
-                    s.createAlbumButton,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.icon(
-                  key: Key('backup_gallery_album_button_${category.folderName}'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.primaryBlue,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                  ),
-                  onPressed: onBackupGalleryAlbum,
-                  icon: const Icon(Icons.backup_outlined, size: 17),
-                  label: Text(
-                    s.backupGalleryAlbumButton,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (albums.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 112,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: albums.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 10),
-                itemBuilder: (context, index) {
-                  final album = albums[index];
-                  final albumItems = allCategoryItems
-                      .where((item) => item.albumId == album.id)
-                      .toList(growable: false);
-                  final coverItem =
-                      albumItems.isNotEmpty ? albumItems.first : null;
+      child: SizedBox(
+        height: 112,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: albums.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (context, index) {
+            final album = albums[index];
+            final albumItems = allCategoryItems
+                .where((item) => item.albumId == album.id)
+                .toList(growable: false);
+            final coverItem = albumItems.isNotEmpty ? albumItems.first : null;
 
-                  return _VaultAlbumCard(
-                    album: album,
-                    itemCount: albumItems.length,
-                    coverItem: coverItem,
-                    thumbnailCache: thumbnailCache,
-                    loadThumbnail: loadThumbnail,
-                    s: s,
-                    onTap: () => onOpenAlbum(album),
-                    onRename: () => onRenameAlbum(album),
-                    onDelete: () => onDeleteAlbum(album),
-                  );
-                },
-              ),
-            ),
-          ],
-        ],
+            return _VaultAlbumCard(
+              album: album,
+              itemCount: albumItems.length,
+              coverItem: coverItem,
+              thumbnailCache: thumbnailCache,
+              loadThumbnail: loadThumbnail,
+              s: s,
+              onTap: () => onOpenAlbum(album),
+              onRename: () => onRenameAlbum(album),
+              onDelete: () => onDeleteAlbum(album),
+            );
+          },
+        ),
       ),
     );
   }

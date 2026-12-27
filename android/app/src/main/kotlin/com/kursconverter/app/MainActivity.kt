@@ -39,6 +39,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val MEDIA_EXPORT_CHANNEL = "com.kursconverter.app/media_export"
         private const val APP_HIDER_CHANNEL = "com.kursconverter.app/app_hider"
+        private const val SCREEN_AWAKE_CHANNEL = "com.kursconverter.app/screen_awake"
         private const val STREAM_BUFFER_SIZE = 64 * 1024
         private const val RESTORED_SUBDIR = "Restored"
         private const val APP_ICON_SIZE_PX = 96
@@ -87,6 +88,26 @@ class MainActivity : FlutterActivity() {
                 "launchApp" -> handleLaunchApp(call, result)
                 "openAppSettings" -> handleOpenAppSettings(call, result)
                 "openOemHiddenAppsSettings" -> handleOpenOemHiddenAppsSettings(result)
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SCREEN_AWAKE_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setKeepScreenOn" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    mainHandler.post {
+                        if (enabled) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                        result.success(enabled)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }

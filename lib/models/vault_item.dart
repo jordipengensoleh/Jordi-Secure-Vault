@@ -37,6 +37,69 @@ enum VaultMediaType {
   }
 }
 
+class VaultAlbum {
+  final String id;
+  final String name;
+  final VaultCategory category;
+  final DateTime createdAt;
+
+  const VaultAlbum({
+    required this.id,
+    required this.name,
+    required this.category,
+    required this.createdAt,
+  });
+
+  VaultAlbum copyWith({
+    String? id,
+    String? name,
+    VaultCategory? category,
+    DateTime? createdAt,
+  }) {
+    return VaultAlbum(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      category: category ?? this.category,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'name': name,
+      'category': category.folderName,
+      'createdAt': createdAt.toUtc().toIso8601String(),
+    };
+  }
+
+  factory VaultAlbum.fromJson(Map<String, dynamic> json) {
+    return VaultAlbum(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      category: VaultCategory.fromFolderName(json['category'] as String),
+      createdAt: DateTime.parse(json['createdAt'] as String).toUtc(),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is VaultAlbum &&
+        other.id == id &&
+        other.name == name &&
+        other.category == category &&
+        other.createdAt.isAtSameMomentAs(createdAt);
+  }
+
+  @override
+  int get hashCode => Object.hash(id, name, category, createdAt.toUtc());
+
+  @override
+  String toString() =>
+      'VaultAlbum(id: $id, name: $name, category: ${category.folderName})';
+}
+
 class VaultItem {
   static const Object _sentinel = Object();
 
@@ -49,6 +112,7 @@ class VaultItem {
   final String? thumbIvBase64;
   final VaultMediaType mediaType;
   final VaultCategory category;
+  final String? albumId;
   final int originalSizeBytes;
   final int encryptedSizeBytes;
   final int width;
@@ -66,6 +130,7 @@ class VaultItem {
     this.thumbIvBase64,
     required this.mediaType,
     required this.category,
+    this.albumId,
     required this.originalSizeBytes,
     this.encryptedSizeBytes = 0,
     this.width = 0,
@@ -87,6 +152,7 @@ class VaultItem {
     Object? thumbIvBase64 = _sentinel,
     VaultMediaType? mediaType,
     VaultCategory? category,
+    Object? albumId = _sentinel,
     int? originalSizeBytes,
     int? encryptedSizeBytes,
     int? width,
@@ -108,6 +174,9 @@ class VaultItem {
           : thumbIvBase64 as String?,
       mediaType: mediaType ?? this.mediaType,
       category: category ?? this.category,
+      albumId: identical(albumId, _sentinel)
+          ? this.albumId
+          : albumId as String?,
       originalSizeBytes: originalSizeBytes ?? this.originalSizeBytes,
       encryptedSizeBytes: encryptedSizeBytes ?? this.encryptedSizeBytes,
       width: width ?? this.width,
@@ -128,6 +197,7 @@ class VaultItem {
       'thumbIvBase64': thumbIvBase64,
       'mediaType': mediaType.name,
       'category': category.folderName,
+      if (albumId != null) 'albumId': albumId,
       'originalSizeBytes': originalSizeBytes,
       'encryptedSizeBytes': encryptedSizeBytes,
       'width': width,
@@ -148,6 +218,7 @@ class VaultItem {
       thumbIvBase64: json['thumbIvBase64'] as String?,
       mediaType: VaultMediaType.fromString(json['mediaType'] as String),
       category: VaultCategory.fromFolderName(json['category'] as String),
+      albumId: json['albumId'] as String?,
       originalSizeBytes: (json['originalSizeBytes'] as num).toInt(),
       encryptedSizeBytes: (json['encryptedSizeBytes'] as num?)?.toInt() ?? 0,
       width: (json['width'] as num?)?.toInt() ?? 0,
@@ -170,6 +241,7 @@ class VaultItem {
         other.thumbIvBase64 == thumbIvBase64 &&
         other.mediaType == mediaType &&
         other.category == category &&
+        other.albumId == albumId &&
         other.originalSizeBytes == originalSizeBytes &&
         other.encryptedSizeBytes == encryptedSizeBytes &&
         other.width == width &&
@@ -189,6 +261,7 @@ class VaultItem {
         thumbIvBase64,
         mediaType,
         category,
+        albumId,
         originalSizeBytes,
         encryptedSizeBytes,
         width,
@@ -199,7 +272,7 @@ class VaultItem {
 
   @override
   String toString() =>
-      'VaultItem(id: $id, name: $originalName, type: ${mediaType.name}, category: ${category.folderName})';
+      'VaultItem(id: $id, name: $originalName, type: ${mediaType.name}, category: ${category.folderName}, albumId: $albumId)';
 }
 
 class VaultStorageStats {

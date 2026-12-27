@@ -8,24 +8,29 @@ import 'package:kurs_converter/screens/converter_screen.dart';
 import 'package:kurs_converter/screens/media_picker_screen.dart';
 import 'package:kurs_converter/screens/photo_viewer_screen.dart';
 import 'package:kurs_converter/screens/settings_screen.dart';
+import 'package:kurs_converter/screens/vault_album_screen.dart';
 import 'package:kurs_converter/screens/video_viewer_screen.dart';
 import 'package:kurs_converter/services/app_services.dart';
 import 'package:kurs_converter/theme/app_theme.dart';
 import 'package:kurs_converter/widgets/hidden_apps_tab.dart';
+import 'package:kurs_converter/widgets/vault_album_dialogs.dart';
 import 'package:kurs_converter/widgets/vault_item_actions_sheet.dart';
 import 'package:kurs_converter/widgets/vault_media_tile.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 /// Main encrypted vault screen with three tabs:
-/// `Pribadi`/`Personal`, `Other`, and `Aplikasi`/`Hidden Apps`.
+/// `Pribadi`/`Personal`, `Other`, and `Aplikasi`/`Hidden Apps`,
+/// plus encrypted custom Vault Albums and 1-tap Gallery Album backup.
 class VaultScreen extends StatefulWidget {
   const VaultScreen({
     super.key,
     required this.services,
+    this.galleryAlbumsLoader,
   });
 
   final AppServices services;
+  final GalleryAlbumsLoader? galleryAlbumsLoader;
 
   @override
   State<VaultScreen> createState() => _VaultScreenState();
@@ -42,6 +47,8 @@ class _VaultScreenState extends State<VaultScreen>
 
   List<VaultItem> _pribadiItems = <VaultItem>[];
   List<VaultItem> _otherItems = <VaultItem>[];
+  List<VaultAlbum> _pribadiAlbums = <VaultAlbum>[];
+  List<VaultAlbum> _otherAlbums = <VaultAlbum>[];
   final Set<String> _selectedIds = <String>{};
 
   bool _isLoading = true;
@@ -59,6 +66,10 @@ class _VaultScreenState extends State<VaultScreen>
 
   List<VaultItem> _itemsFor(VaultCategory category) {
     return category == VaultCategory.pribadi ? _pribadiItems : _otherItems;
+  }
+
+  List<VaultAlbum> _albumsFor(VaultCategory category) {
+    return category == VaultCategory.pribadi ? _pribadiAlbums : _otherAlbums;
   }
 
   @override
@@ -98,19 +109,26 @@ class _VaultScreenState extends State<VaultScreen>
 
   Future<void> _loadAllItems() async {
     setState(() {
-      _isLoading = _pribadiItems.isEmpty && _otherItems.isEmpty;
+      _isLoading = _pribadiItems.isEmpty &&
+          _otherItems.isEmpty &&
+          _pribadiAlbums.isEmpty &&
+          _otherAlbums.isEmpty;
       _loadError = null;
     });
 
     try {
-      final List<List<VaultItem>> results = await Future.wait<List<VaultItem>>([
+      final results = await Future.wait<Object>([
         widget.services.vaultStorageService.listItems(VaultCategory.pribadi),
         widget.services.vaultStorageService.listItems(VaultCategory.other),
+        widget.services.vaultStorageService.listAlbums(VaultCategory.pribadi),
+        widget.services.vaultStorageService.listAlbums(VaultCategory.other),
       ]);
       if (!mounted) return;
       setState(() {
-        _pribadiItems = results[0];
-        _otherItems = results[1];
+        _pribadiItems = results[0] as List<VaultItem>;
+        _otherItems = results[1] as List<VaultItem>;
+        _pribadiAlbums = results[2] as List<VaultAlbum>;
+        _otherAlbums = results[3] as List<VaultAlbum>;
         _isLoading = false;
       });
     } catch (e) {
@@ -182,42 +200,144 @@ class _VaultScreenState extends State<VaultScreen>
     }
   }
 
-  Future<void> _onImportPressed() async {
-    final VaultCategory targetCategory = _currentCategory;
+  // ---------------------------------------------------------------------------
+  // Vault Album Management
+  // ---------------------------------------------------------------------------
 
-    PermissionState permission;
-    try {
-      permission = await widget.services.autoLockService
-          .runWithAutoLockSuppressed(
-            () => PhotoManager.requestPermissionExtend(),
-          );
-    } catch (e) {
-      if (!mounted) return;
-      _showSnackBar(_s.galleryPermissionError(e));
-      return;
-    }
+  Future<void> _createAlbum(VaultCategory category) async {
+    final name = await showAlbumNameDialog(
+      context,
+      language: widget.services.localeService.language,
+    );
+    if (name == null || !mounted) return;
 
+    final created = await widget.services.vaultStorageService.createAlbum(
+      name: name,
+      category: category,
+    );
     if (!mounted) return;
-    if (!permission.hasAccess) {
-      await _showPermissionDeniedDialog();
-      return;
+    await _loadAllItems();
+    if (!mounted) return;
+    _showSnackBar(_s.albumCreatedSuccess(created.name));
+  }
+
+  Future<void> _renameAlbum(VaultAlbum album) async {
+    final newName = await showAlbumNameDialog(
+      context,
+      language: widget.services.localeService.language,
+      initialName: album.name,
+    );
+    if (newName == null || !mounted) return;
+
+    final updated = await widget.services.vaultStorageService.renameAlbum(
+      album.id,
+      newName,
+    );
+    if (!mounted) return;
+    await _loadAllItems();
+    if (!mounted) return;
+    _showSnackBar(_s.albumRenamedSuccess(updated.name));
+  }
+
+  Future<void> _deleteAlbum(VaultAlbum album) async {
+    final count = _itemsFor(
+      album.category,
+    ).where((item) => item.albumId == album.id).length;
+    final choice = await showDeleteAlbumDialog(
+      context,
+      album: album,
+      itemCount: count,
+      language: widget.services.localeService.language,
+    );
+    if (choice == null || !mounted) return;
+
+    await widget.services.vaultStorageService.deleteAlbum(
+      album.id,
+      deleteItems: choice == DeleteAlbumChoice.deleteMedia,
+    );
+    if (!mounted) return;
+    await _loadAllItems();
+    if (!mounted) return;
+    _showSnackBar(_s.albumDeletedSuccess);
+  }
+
+  Future<void> _openAlbum(VaultAlbum album) async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => VaultAlbumScreen(
+          services: widget.services,
+          album: album,
+          galleryAlbumsLoader: widget.galleryAlbumsLoader,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (changed == true) {
+      await _loadAllItems();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Gallery Media & Album Backup Import Flow
+  // ---------------------------------------------------------------------------
+
+  Future<void> _onImportPressed({
+    VaultCategory? categoryOverride,
+    bool openGalleryAlbumsView = false,
+  }) async {
+    final VaultCategory targetCategory = categoryOverride ?? _currentCategory;
+
+    if (widget.galleryAlbumsLoader == null) {
+      PermissionState permission;
+      try {
+        permission = await widget.services.autoLockService
+            .runWithAutoLockSuppressed(
+              () => PhotoManager.requestPermissionExtend(),
+            );
+      } catch (e) {
+        if (!mounted) return;
+        _showSnackBar(_s.galleryPermissionError(e));
+        return;
+      }
+
+      if (!mounted) return;
+      if (!permission.hasAccess) {
+        await _showPermissionDeniedDialog();
+        return;
+      }
     }
 
-    final List<AssetEntity>? selectedAssets = await Navigator.of(context)
-        .push<List<AssetEntity>>(
-          MaterialPageRoute<List<AssetEntity>>(
+    final MediaPickerResult? pickerResult = await Navigator.of(context)
+        .push<MediaPickerResult>(
+          MaterialPageRoute<MediaPickerResult>(
             builder: (_) => MediaPickerScreen(
               targetCategory: targetCategory,
+              initialShowAlbumsView: openGalleryAlbumsView,
               language: widget.services.localeService.language,
+              albumsLoader: widget.galleryAlbumsLoader,
             ),
           ),
         );
 
-    if (!mounted || selectedAssets == null || selectedAssets.isEmpty) {
+    if (!mounted || pickerResult == null || pickerResult.assets.isEmpty) {
       return;
     }
 
-    await _runImportFlow(selectedAssets, targetCategory);
+    VaultAlbum? targetAlbum;
+    final suggestedName = pickerResult.suggestedAlbumName?.trim();
+    if (suggestedName != null && suggestedName.isNotEmpty) {
+      targetAlbum = await widget.services.vaultStorageService.findOrCreateAlbum(
+        name: suggestedName,
+        category: targetCategory,
+      );
+      if (!mounted) return;
+    }
+
+    await _runImportFlow(
+      pickerResult.assets,
+      targetCategory,
+      targetAlbum: targetAlbum,
+    );
   }
 
   Future<void> _showPermissionDeniedDialog() async {
@@ -249,8 +369,9 @@ class _VaultScreenState extends State<VaultScreen>
 
   Future<void> _runImportFlow(
     List<AssetEntity> assets,
-    VaultCategory targetCategory,
-  ) async {
+    VaultCategory targetCategory, {
+    VaultAlbum? targetAlbum,
+  }) async {
     final s = _s;
     final ValueNotifier<({int done, int total})> progressNotifier =
         ValueNotifier<({int done, int total})>((done: 0, total: assets.length));
@@ -294,6 +415,7 @@ class _VaultScreenState extends State<VaultScreen>
       result = await widget.services.vaultStorageService.importAssets(
         assets: assets,
         category: targetCategory,
+        albumId: targetAlbum?.id,
         onProgress: (int done, int total) {
           progressNotifier.value = (done: done, total: total);
         },
@@ -323,7 +445,17 @@ class _VaultScreenState extends State<VaultScreen>
       return;
     }
 
-    if (result.failedCount > 0) {
+    if (targetAlbum != null) {
+      _showSnackBar(
+        result.failedCount > 0
+            ? _s.importedToAlbumWithFailures(
+                importedCount,
+                targetAlbum.name,
+                result.failedCount,
+              )
+            : _s.importedToAlbumSuccess(importedCount, targetAlbum.name),
+      );
+    } else if (result.failedCount > 0) {
       _showSnackBar(
         _s.importedWithFailures(
           importedCount,
@@ -426,12 +558,83 @@ class _VaultScreenState extends State<VaultScreen>
         await _exportSingleItem(item);
       case VaultItemAction.moveCategory:
         await _moveSingleItem(item);
+      case VaultItemAction.moveToAlbum:
+        await _moveItemsToAlbum(<VaultItem>[item]);
       case VaultItemAction.deletePermanently:
         await _deleteSingleItem(item);
       case VaultItemAction.selectMultiple:
         setState(() {
           _selectedIds.add(item.id);
         });
+    }
+  }
+
+  Future<void> _moveItemsToAlbum(List<VaultItem> targets) async {
+    if (targets.isEmpty) return;
+    final allAlbums = await widget.services.vaultStorageService.listAllAlbums();
+    if (!mounted) return;
+
+    final String? sharedAlbumId = targets.length == 1
+        ? targets.first.albumId
+        : (targets.every((e) => e.albumId == targets.first.albumId)
+            ? targets.first.albumId
+            : null);
+
+    final selection = await showChooseVaultAlbumSheet(
+      context,
+      albums: allAlbums,
+      currentAlbumId: sharedAlbumId,
+      language: widget.services.localeService.language,
+      onCreateNewAlbum: () async {
+        final name = await showAlbumNameDialog(
+          context,
+          language: widget.services.localeService.language,
+        );
+        if (name == null) return null;
+        return widget.services.vaultStorageService.createAlbum(
+          name: name,
+          category: _currentCategory,
+        );
+      },
+    );
+    if (selection == null || !mounted) return;
+
+    setState(() => _isProcessingBatch = true);
+    var success = 0;
+    for (final item in targets) {
+      try {
+        await widget.services.vaultStorageService.moveItemToAlbum(
+          item,
+          selection.album?.id,
+        );
+        success++;
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _isProcessingBatch = false;
+      _selectedIds.clear();
+    });
+    await _loadAllItems();
+    if (!mounted) return;
+
+    if (selection.album == null) {
+      _showSnackBar(
+        targets.length == 1
+            ? _s.removedFromAlbumSuccess
+            : _s.batchRemovedFromAlbumResult(success, targets.length),
+      );
+    } else {
+      _showSnackBar(
+        targets.length == 1
+            ? _s.movedToAlbumSuccess(selection.album!.name)
+            : _s.batchMovedToAlbumResult(
+                success,
+                targets.length,
+                selection.album!.name,
+              ),
+      );
     }
   }
 
@@ -622,6 +825,10 @@ class _VaultScreenState extends State<VaultScreen>
     final VaultCategory targetCategory = oppositeVaultCategory(
       _currentCategory,
     );
+    final currentTabItems = _itemsFor(_currentCategory);
+    final allSelected =
+        currentTabItems.isNotEmpty &&
+        _selectedIds.length == currentTabItems.length;
 
     return Scaffold(
       backgroundColor: const Color(0xFF0E1624),
@@ -630,16 +837,30 @@ class _VaultScreenState extends State<VaultScreen>
               backgroundColor: const Color(0xFF102A4C),
               foregroundColor: Colors.white,
               leading: IconButton(
+                key: const Key('vault_deselect_all_button'),
                 icon: const Icon(Icons.close),
-                tooltip: s.clearSelectionTooltip,
+                tooltip: s.deselectAllButton,
                 onPressed: () => setState(() => _selectedIds.clear()),
               ),
               title: Text(s.selectedCountTitle(_selectedIds.length)),
               actions: [
                 IconButton(
-                  icon: const Icon(Icons.select_all),
-                  tooltip: s.selectAllTooltip,
+                  key: const Key('vault_select_all_button'),
+                  icon: Icon(
+                    allSelected
+                        ? Icons.deselect_rounded
+                        : Icons.select_all_rounded,
+                  ),
+                  tooltip:
+                      allSelected ? s.deselectAllButton : s.selectAllButton,
                   onPressed: _isProcessingBatch ? null : _toggleSelectAll,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.photo_album_outlined),
+                  tooltip: s.moveToAlbumAction,
+                  onPressed: _isProcessingBatch
+                      ? null
+                      : () => _moveItemsToAlbum(_selectedItemsInActiveTab()),
                 ),
                 IconButton(
                   icon: const Icon(Icons.restore_rounded),
@@ -795,84 +1016,124 @@ class _VaultScreenState extends State<VaultScreen>
 
   Widget _buildCategoryGrid(VaultCategory category, List<VaultItem> items) {
     final s = _s;
+    final albums = _albumsFor(category);
+
+    final albumStrip = VaultAlbumsStrip(
+      category: category,
+      albums: albums,
+      allCategoryItems: items,
+      thumbnailCache: _thumbCache,
+      loadThumbnail: widget.services.vaultStorageService.readThumbnailBytes,
+      language: widget.services.localeService.language,
+      onCreateAlbum: () => _createAlbum(category),
+      onBackupGalleryAlbum: () => _onImportPressed(
+        categoryOverride: category,
+        openGalleryAlbumsView: true,
+      ),
+      onOpenAlbum: _openAlbum,
+      onRenameAlbum: _renameAlbum,
+      onDeleteAlbum: _deleteAlbum,
+    );
+
     if (items.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: _loadAllItems,
-        color: AppTheme.primaryBlue,
-        child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 84,
-                        height: 84,
-                        decoration: BoxDecoration(
-                          color: AppTheme.primaryBlue.withValues(alpha: 0.16),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          category == VaultCategory.pribadi
-                              ? Icons.lock_person_outlined
-                              : Icons.folder_special_outlined,
-                          color: const Color(0xFF64B5F6),
-                          size: 40,
+      return Column(
+        children: [
+          albumStrip,
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _loadAllItems,
+              color: AppTheme.primaryBlue,
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 32),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 84,
+                              height: 84,
+                              decoration: BoxDecoration(
+                                color: AppTheme.primaryBlue.withValues(
+                                  alpha: 0.16,
+                                ),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                category == VaultCategory.pribadi
+                                    ? Icons.lock_person_outlined
+                                    : Icons.folder_special_outlined,
+                                color: const Color(0xFF64B5F6),
+                                size: 40,
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            Text(
+                              s.vaultEmptyPrompt(category),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 15,
+                                height: 1.5,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 20),
-                      Text(
-                        s.vaultEmptyPrompt(category),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 15,
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
+        ],
       );
     }
 
     return RefreshIndicator(
       onRefresh: _loadAllItems,
       color: AppTheme.primaryBlue,
-      child: GridView.builder(
-        padding: const EdgeInsets.fromLTRB(8, 10, 8, 88),
+      child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 3,
-          crossAxisSpacing: 6,
-          mainAxisSpacing: 6,
-          childAspectRatio: 1,
-        ),
-        itemCount: items.length,
-        itemBuilder: (context, index) {
-          final VaultItem item = items[index];
-          final bool selected = _selectedIds.contains(item.id);
-          return VaultMediaTile(
-            key: ValueKey<String>('${category.folderName}_${item.id}'),
-            item: item,
-            thumbnailCache: _thumbCache,
-            loadThumbnail: widget.services.vaultStorageService.readThumbnailBytes,
-            isSelectionMode: _isSelectionMode,
-            isSelected: selected,
-            onTap: () => _openItem(item, items),
-            onLongPress: () => _showItemActions(item),
-            onMorePressed: () => _showItemActions(item),
-          );
-        },
+        slivers: [
+          SliverToBoxAdapter(child: albumStrip),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(8, 10, 8, 88),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                crossAxisSpacing: 6,
+                mainAxisSpacing: 6,
+                childAspectRatio: 1,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final VaultItem item = items[index];
+                  final bool selected = _selectedIds.contains(item.id);
+                  return VaultMediaTile(
+                    key: ValueKey<String>('${category.folderName}_${item.id}'),
+                    item: item,
+                    thumbnailCache: _thumbCache,
+                    loadThumbnail:
+                        widget.services.vaultStorageService.readThumbnailBytes,
+                    isSelectionMode: _isSelectionMode,
+                    isSelected: selected,
+                    onTap: () => _openItem(item, items),
+                    onLongPress: () => _showItemActions(item),
+                    onMorePressed: () => _showItemActions(item),
+                  );
+                },
+                childCount: items.length,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

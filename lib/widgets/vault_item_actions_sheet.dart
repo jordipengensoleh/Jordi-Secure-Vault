@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 enum VaultItemAction {
   exportToGallery,
   moveCategory,
+  moveToAlbum,
   deletePermanently,
   selectMultiple,
 }
@@ -134,6 +135,16 @@ class VaultItemActionsSheet extends StatelessWidget {
               subtitle: Text(s.moveToCategorySubtitle(targetCategory)),
               onTap: () =>
                   Navigator.of(context).pop(VaultItemAction.moveCategory),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.photo_album_outlined,
+                color: AppTheme.primaryBlue,
+              ),
+              title: Text(s.moveToAlbumAction),
+              subtitle: Text(s.moveToAlbumSubtitle),
+              onTap: () =>
+                  Navigator.of(context).pop(VaultItemAction.moveToAlbum),
             ),
             if (showSelectMultiple)
               ListTile(

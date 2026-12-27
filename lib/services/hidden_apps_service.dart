@@ -267,6 +267,8 @@ class HiddenAppsService extends ChangeNotifier {
   final Set<String> _temporarilyUnhiddenPackages = <String>{};
   String? _launchingPackageGuard;
   bool _pausedWhileAppLaunched = false;
+  Future<void> _saveQueue = Future<void>.value();
+  int _saveCounter = 0;
 
   HiddenAppsService({
     required this.cryptoService,
@@ -587,21 +589,26 @@ class HiddenAppsService extends ChangeNotifier {
     }
   }
 
-  Future<void> _saveToDisk() async {
-    final file = await _resolveDataFile();
-    final payload = jsonEncode(<String, Object?>{
+  Future<void> _saveToDisk() {
+    final snapshotPayload = jsonEncode(<String, Object?>{
       'version': 1,
       'autoRehideOnLock': _autoRehideOnLock,
       'entries': _entries.map((e) => e.toJson()).toList(growable: false),
     });
-    final plainBytes = Uint8List.fromList(utf8.encode(payload));
-    final encrypted =
-        await cryptoService.encryptBytesWithIvPrefix(plainBytes);
-    final tmpFile = File('${file.path}.tmp');
-    await tmpFile.writeAsBytes(encrypted, flush: true);
-    if (await file.exists()) {
-      await file.delete();
-    }
-    await tmpFile.rename(file.path);
+    final writeId = ++_saveCounter;
+    final next = _saveQueue.then((_) async {
+      final file = await _resolveDataFile();
+      final plainBytes = Uint8List.fromList(utf8.encode(snapshotPayload));
+      final encrypted =
+          await cryptoService.encryptBytesWithIvPrefix(plainBytes);
+      final tmpFile = File('${file.path}.$writeId.tmp');
+      await tmpFile.writeAsBytes(encrypted, flush: true);
+      if (await file.exists()) {
+        await file.delete();
+      }
+      await tmpFile.rename(file.path);
+    });
+    _saveQueue = next.catchError((Object _) {});
+    return next;
   }
 }

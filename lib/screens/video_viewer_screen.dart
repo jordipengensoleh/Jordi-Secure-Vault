@@ -3,6 +3,7 @@ import 'package:kurs_converter/l10n/app_localizations.dart';
 import 'package:kurs_converter/models/vault_item.dart';
 import 'package:kurs_converter/services/app_services.dart';
 import 'package:kurs_converter/theme/app_theme.dart';
+import 'package:kurs_converter/widgets/vault_album_dialogs.dart';
 import 'package:kurs_converter/widgets/vault_item_actions_sheet.dart';
 import 'package:kurs_converter/widgets/vault_media_tile.dart';
 import 'package:material_ui/material_ui.dart';
@@ -259,10 +260,74 @@ class _VideoViewerScreenState extends State<VideoViewerScreen> {
         await _exportVideo();
       case VaultItemAction.moveCategory:
         await _moveVideo();
+      case VaultItemAction.moveToAlbum:
+        await _moveVideoToAlbum();
       case VaultItemAction.deletePermanently:
         await _deleteVideo();
       case VaultItemAction.selectMultiple:
         break;
+    }
+  }
+
+  Future<void> _moveVideoToAlbum() async {
+    if (_isBusy) return;
+    final allAlbums = await widget.services.vaultStorageService.listAllAlbums();
+    if (!mounted) return;
+
+    final selection = await showChooseVaultAlbumSheet(
+      context,
+      albums: allAlbums,
+      currentAlbumId: widget.item.albumId,
+      language: widget.services.localeService.language,
+      onCreateNewAlbum: () async {
+        final name = await showAlbumNameDialog(
+          context,
+          language: widget.services.localeService.language,
+        );
+        if (name == null) return null;
+        return widget.services.vaultStorageService.createAlbum(
+          name: name,
+          category: widget.item.category,
+        );
+      },
+    );
+    if (selection == null || !mounted) return;
+
+    setState(() => _isBusy = true);
+    try {
+      final categoryChanges =
+          selection.album != null &&
+          selection.album!.category != widget.item.category;
+      if (categoryChanges) {
+        await _stopAndReleasePlayer();
+      }
+      await widget.services.vaultStorageService.moveItemToAlbum(
+        widget.item,
+        selection.album?.id,
+      );
+      if (!mounted) return;
+      _hasChanges = true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            selection.album == null
+                ? _s.removedFromAlbumSuccess
+                : _s.movedToAlbumSuccess(selection.album!.name),
+          ),
+        ),
+      );
+      if (categoryChanges) {
+        Navigator.of(context).pop<bool>(true);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_s.moveFailed(e))),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isBusy = false);
+      }
     }
   }
 

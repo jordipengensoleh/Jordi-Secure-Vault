@@ -37,6 +37,7 @@ class VaultStorageService {
 
   Directory? _vaultDir;
   List<VaultItem> _items = <VaultItem>[];
+  List<VaultAlbum> _albums = <VaultAlbum>[];
   bool _initialized = false;
   Future<void>? _initFuture;
   Future<void> _mutationQueue = Future<void>.value();
@@ -80,7 +81,9 @@ class VaultStorageService {
       }
 
       _vaultDir = vaultDir;
-      _items = await _loadEncryptedIndex(vaultDir);
+      final loaded = await _loadEncryptedIndex(vaultDir);
+      _items = loaded.items;
+      _albums = loaded.albums;
       _initialized = true;
     } catch (_) {
       _initFuture = null;
@@ -88,10 +91,22 @@ class VaultStorageService {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Vault Items Queries
+  // ---------------------------------------------------------------------------
+
   Future<List<VaultItem>> listItems(VaultCategory category) async {
     await init();
     final filtered =
         _items.where((item) => item.category == category).toList(growable: false)
+          ..sort((a, b) => b.importedAt.compareTo(a.importedAt));
+    return List<VaultItem>.unmodifiable(filtered);
+  }
+
+  Future<List<VaultItem>> listItemsInAlbum(String albumId) async {
+    await init();
+    final filtered =
+        _items.where((item) => item.albumId == albumId).toList(growable: false)
           ..sort((a, b) => b.importedAt.compareTo(a.importedAt));
     return List<VaultItem>.unmodifiable(filtered);
   }
@@ -103,9 +118,199 @@ class VaultStorageService {
     return List<VaultItem>.unmodifiable(copy);
   }
 
+  // ---------------------------------------------------------------------------
+  // Custom Vault Albums CRUD (Stored Encrypted in index.dat)
+  // ---------------------------------------------------------------------------
+
+  Future<List<VaultAlbum>> listAlbums(VaultCategory category) async {
+    await init();
+    final filtered = _albums
+        .where((album) => album.category == category)
+        .toList(growable: false)
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return List<VaultAlbum>.unmodifiable(filtered);
+  }
+
+  Future<List<VaultAlbum>> listAllAlbums() async {
+    await init();
+    final copy = List<VaultAlbum>.from(_albums)
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return List<VaultAlbum>.unmodifiable(copy);
+  }
+
+  Future<VaultAlbum> createAlbum({
+    required String name,
+    required VaultCategory category,
+    DateTime? createdAt,
+  }) async {
+    await init();
+    final cleaned = name.trim();
+    if (cleaned.isEmpty) {
+      throw ArgumentError.value(name, 'name', 'Album name cannot be empty.');
+    }
+
+    return _runSerializedMutation<VaultAlbum>(() async {
+      final album = VaultAlbum(
+        id: _uuid.v4(),
+        name: cleaned,
+        category: category,
+        createdAt: (createdAt ?? DateTime.now()).toUtc(),
+      );
+      _albums.add(album);
+      await _persistEncryptedIndex();
+      return album;
+    });
+  }
+
+  /// Finds an existing album in [category] matching [name] (case-insensitive)
+  /// or creates a new one if none exists yet.
+  Future<VaultAlbum> findOrCreateAlbum({
+    required String name,
+    required VaultCategory category,
+  }) async {
+    await init();
+    final cleaned = name.trim();
+    if (cleaned.isEmpty) {
+      throw ArgumentError.value(name, 'name', 'Album name cannot be empty.');
+    }
+
+    return _runSerializedMutation<VaultAlbum>(() async {
+      final lower = cleaned.toLowerCase();
+      for (final existing in _albums) {
+        if (existing.category == category &&
+            existing.name.trim().toLowerCase() == lower) {
+          return existing;
+        }
+      }
+
+      final album = VaultAlbum(
+        id: _uuid.v4(),
+        name: cleaned,
+        category: category,
+        createdAt: DateTime.now().toUtc(),
+      );
+      _albums.add(album);
+      await _persistEncryptedIndex();
+      return album;
+    });
+  }
+
+  Future<VaultAlbum> renameAlbum(String albumId, String newName) async {
+    await init();
+    final cleaned = newName.trim();
+    if (cleaned.isEmpty) {
+      throw ArgumentError.value(
+        newName,
+        'newName',
+        'Album name cannot be empty.',
+      );
+    }
+
+    return _runSerializedMutation<VaultAlbum>(() async {
+      final index = _albums.indexWhere((album) => album.id == albumId);
+      if (index < 0) {
+        throw StateError('Vault album not found: $albumId');
+      }
+      final updated = _albums[index].copyWith(name: cleaned);
+      _albums[index] = updated;
+      await _persistEncryptedIndex();
+      return updated;
+    });
+  }
+
+  /// Deletes a vault album.
+  /// - When [deleteItems] is `false` (default), encrypted media stay safely
+  ///   in the parent tab (`albumId` cleared to `null`).
+  /// - When [deleteItems] is `true`, all items inside the album are permanently
+  ///   deleted from disk as well.
+  Future<void> deleteAlbum(
+    String albumId, {
+    bool deleteItems = false,
+  }) async {
+    await init();
+    await _runSerializedMutation<void>(() async {
+      _albums.removeWhere((album) => album.id == albumId);
+
+      if (deleteItems) {
+        final targets = _items
+            .where((item) => item.albumId == albumId)
+            .toList(growable: false);
+        for (final target in targets) {
+          await _safeDelete(_mediaFile(target.category, target.encryptedFileName));
+          if (target.encryptedThumbName != null) {
+            await _safeDelete(
+              _mediaFile(target.category, target.encryptedThumbName!),
+            );
+          }
+        }
+        _items.removeWhere((item) => item.albumId == albumId);
+      } else {
+        for (var i = 0; i < _items.length; i++) {
+          if (_items[i].albumId == albumId) {
+            _items[i] = _items[i].copyWith(albumId: null);
+          }
+        }
+      }
+
+      await _persistEncryptedIndex();
+    });
+  }
+
+  Future<VaultItem> moveItemToAlbum(VaultItem item, String? albumId) async {
+    await init();
+    return _runSerializedMutation<VaultItem>(() async {
+      final index = _items.indexWhere((element) => element.id == item.id);
+      if (index < 0) {
+        throw StateError('Vault item not found: ${item.id}');
+      }
+
+      var current = _items[index];
+      if (albumId == null) {
+        if (current.albumId == null) {
+          return current;
+        }
+        final updated = current.copyWith(albumId: null);
+        _items[index] = updated;
+        await _persistEncryptedIndex();
+        return updated;
+      }
+
+      VaultAlbum? targetAlbum;
+      for (final album in _albums) {
+        if (album.id == albumId) {
+          targetAlbum = album;
+          break;
+        }
+      }
+      if (targetAlbum == null) {
+        throw StateError('Vault album not found: $albumId');
+      }
+
+      if (current.category != targetAlbum.category) {
+        current = await _moveEncryptedFilesBetweenCategories(
+          current,
+          targetAlbum.category,
+        );
+      }
+
+      final updated = current.copyWith(
+        category: targetAlbum.category,
+        albumId: targetAlbum.id,
+      );
+      _items[index] = updated;
+      await _persistEncryptedIndex();
+      return updated;
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Import / Export / Media Operations
+  // ---------------------------------------------------------------------------
+
   Future<ImportResult> importAssets({
     required List<AssetEntity> assets,
     required VaultCategory category,
+    String? albumId,
     void Function(int done, int total)? onProgress,
   }) async {
     await init();
@@ -164,6 +369,7 @@ class VaultStorageService {
           sourceFile: originFile,
           category: category,
           mediaType: mediaType,
+          albumId: albumId,
           originalName: originalName,
           mimeType: mimeType,
           thumbnailBytes: thumbBytes,
@@ -194,6 +400,7 @@ class VaultStorageService {
     required File sourceFile,
     required VaultCategory category,
     required VaultMediaType mediaType,
+    String? albumId,
     String? originalName,
     String? mimeType,
     Uint8List? thumbnailBytes,
@@ -251,6 +458,7 @@ class VaultStorageService {
         thumbIvBase64: thumbIvBase64,
         mediaType: mediaType,
         category: category,
+        albumId: albumId,
         originalSizeBytes: encryptedMeta.originalSize,
         encryptedSizeBytes: encryptedMeta.encryptedSize,
         width: width,
@@ -354,39 +562,49 @@ class VaultStorageService {
         return current;
       }
 
-      final srcMain = _mediaFile(current.category, current.encryptedFileName);
-      final dstMain = _mediaFile(targetCategory, current.encryptedFileName);
-      if (!await srcMain.exists()) {
-        throw FileSystemException(
-          'Source encrypted vault file not found',
-          srcMain.path,
-        );
-      }
-
-      await _moveFile(srcMain, dstMain);
-
-      final thumbName = current.encryptedThumbName;
-      if (thumbName != null) {
-        final srcThumb = _mediaFile(current.category, thumbName);
-        final dstThumb = _mediaFile(targetCategory, thumbName);
-        if (await srcThumb.exists()) {
-          try {
-            await _moveFile(srcThumb, dstThumb);
-          } catch (_) {
-            // Roll back the main file move if thumbnail move fails.
-            try {
-              await _moveFile(dstMain, srcMain);
-            } catch (_) {}
-            rethrow;
-          }
-        }
-      }
-
-      final updated = current.copyWith(category: targetCategory);
+      final moved = await _moveEncryptedFilesBetweenCategories(
+        current,
+        targetCategory,
+      );
+      final updated = moved.copyWith(category: targetCategory, albumId: null);
       _items[index] = updated;
       await _persistEncryptedIndex();
       return updated;
     });
+  }
+
+  Future<VaultItem> _moveEncryptedFilesBetweenCategories(
+    VaultItem current,
+    VaultCategory targetCategory,
+  ) async {
+    final srcMain = _mediaFile(current.category, current.encryptedFileName);
+    final dstMain = _mediaFile(targetCategory, current.encryptedFileName);
+    if (!await srcMain.exists()) {
+      throw FileSystemException(
+        'Source encrypted vault file not found',
+        srcMain.path,
+      );
+    }
+
+    await _moveFile(srcMain, dstMain);
+
+    final thumbName = current.encryptedThumbName;
+    if (thumbName != null) {
+      final srcThumb = _mediaFile(current.category, thumbName);
+      final dstThumb = _mediaFile(targetCategory, thumbName);
+      if (await srcThumb.exists()) {
+        try {
+          await _moveFile(srcThumb, dstThumb);
+        } catch (_) {
+          // Roll back the main file move if thumbnail move fails.
+          try {
+            await _moveFile(dstMain, srcMain);
+          } catch (_) {}
+          rethrow;
+        }
+      }
+    }
+    return current;
   }
 
   Future<void> deleteItemPermanently(VaultItem item) async {
@@ -572,15 +790,16 @@ class VaultStorageService {
     }
   }
 
-  Future<List<VaultItem>> _loadEncryptedIndex(Directory vaultDir) async {
+  Future<({List<VaultItem> items, List<VaultAlbum> albums})>
+      _loadEncryptedIndex(Directory vaultDir) async {
     final indexFile = _indexFile(vaultDir);
     if (!await indexFile.exists()) {
-      return <VaultItem>[];
+      return (items: <VaultItem>[], albums: <VaultAlbum>[]);
     }
 
     final rawEncrypted = await indexFile.readAsBytes();
     if (rawEncrypted.isEmpty) {
-      return <VaultItem>[];
+      return (items: <VaultItem>[], albums: <VaultAlbum>[]);
     }
 
     final plainBytes =
@@ -591,20 +810,33 @@ class VaultStorageService {
     }
 
     final rawItems = decoded['items'];
-    if (rawItems is! List<dynamic>) {
-      return <VaultItem>[];
-    }
+    final items = rawItems is List<dynamic>
+        ? rawItems
+            .map(
+              (dynamic entry) =>
+                  VaultItem.fromJson(Map<String, dynamic>.from(entry as Map)),
+            )
+            .toList(growable: true)
+        : <VaultItem>[];
 
-    return rawItems
-        .map((dynamic entry) =>
-            VaultItem.fromJson(Map<String, dynamic>.from(entry as Map)))
-        .toList(growable: true);
+    final rawAlbums = decoded['albums'];
+    final albums = rawAlbums is List<dynamic>
+        ? rawAlbums
+            .map(
+              (dynamic entry) =>
+                  VaultAlbum.fromJson(Map<String, dynamic>.from(entry as Map)),
+            )
+            .toList(growable: true)
+        : <VaultAlbum>[];
+
+    return (items: items, albums: albums);
   }
 
   Future<void> _persistEncryptedIndex() async {
     final vaultDir = _requireVaultDir;
     final payload = <String, dynamic>{
-      'version': 1,
+      'version': 2,
+      'albums': _albums.map((album) => album.toJson()).toList(growable: false),
       'items': _items.map((item) => item.toJson()).toList(growable: false),
     };
     final plainBytes = Uint8List.fromList(utf8.encode(jsonEncode(payload)));

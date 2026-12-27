@@ -23,7 +23,7 @@ A privacy-first Android application built with Flutter that works as a **real li
   - **AES-256-CTR** encryption with a random 256-bit master key stored in Android Keystore (`flutter_secure_storage`) and a fresh 128-bit IV per file.
   - Encrypted metadata index (`vault/index.dat`) and `.nomedia` isolation inside private app storage (`allowBackup="false"`).
   - **Zero plaintext disk cache:** photos decrypt strictly in RAM (`PhotoViewGallery` pinch-to-zoom) and videos stream on-the-fly over a local `127.0.0.1` loopback HTTP server with full `206 Partial Content` Range seeking (`Chewie` / `video_player`).
-  - Multi-select in-app gallery importer (optional deletion of original public gallery files after encryption) and chunked restore back to `Pictures/Restored` or `Movies/Restored`.
+  - Multi-select in-app gallery importer with **Select All / Deselect All**, **1-tap Gallery Album Backup** (optionally auto-creating a matching encrypted vault album), custom **Vault Albums** (create, rename, move media to album, delete), optional deletion of original public gallery files, and chunked restore back to `Pictures/Restored` or `Movies/Restored`.
 - **Hidden Apps Manager (`Hidden Apps` Vault Tab)**
   - Stores your private app list & icons inside encrypted `vault/hidden_apps.dat`.
   - **Standard Mode (No Root, No Setup):** Keep a private encrypted app list, launch apps from inside the vault, or jump directly to your phone's built-in OEM Hide Apps / App Info settings.
@@ -118,7 +118,7 @@ flutter build apk --debug
   - Enkripsi **AES-256-CTR** dengan kunci master 256-bit acak di Android Keystore (`flutter_secure_storage`) dan IV 128-bit unik untuk setiap file.
   - Indeks terenkripsi (`vault/index.dat`) dan isolasi `.nomedia` di penyimpanan privat aplikasi (`allowBackup="false"`).
   - **Tanpa cache plaintext di disk:** foto didekripsi langsung di RAM (*pinch-to-zoom* dengan `PhotoViewGallery`) dan video diputar langsung via server lokal `127.0.0.1` dengan dukungan HTTP Range `206` (*seek* lancar).
-  - Impor multi-pilih langsung di dalam aplikasi (dengan opsi menghapus file asli di galeri) serta kembalikan file ke `Pictures/Restored` atau `Movies/Restored`.
+  - Impor multi-pilih di dalam aplikasi lengkap dengan **Pilih Semua / Batal Pilih**, **Backup Album Galeri 1-ketuk** (otomatis membuat album brankas dengan nama sama), **Album Brankas Kustom** (buat, ubah nama, pindahkan media ke album, hapus), opsi hapus file asli galeri, serta kembalikan file ke `Pictures/Restored` atau `Movies/Restored`.
 - **Menu Aplikasi Tersembunyi (Tab `Aplikasi`)**
   - Daftar dan ikon aplikasi tersimpan terenkripsi di `vault/hidden_apps.dat`.
   - **Mode Standar (Tanpa Root, Langsung Pakai):** Menyimpan daftar aplikasi privat, membuka aplikasi langsung dari brankas, dan pintasan ke pengaturan Sembunyikan Aplikasi bawaan HP.

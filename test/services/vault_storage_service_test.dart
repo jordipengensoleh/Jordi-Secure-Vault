@@ -481,5 +481,90 @@ void main() {
       expect(await storageService.readThumbnailBytes(importedPhoto), thumbBytes);
       expect((await storageService.listItems(VaultCategory.pribadi)).length, 2);
     });
+
+    test('custom VaultAlbums persist encrypted in index.dat and support create, rename, move, and delete modes', () async {
+      await storageService.init();
+
+      final album1 = await storageService.createAlbum(
+        name: 'Dokumen Bank',
+        category: VaultCategory.pribadi,
+      );
+      final reused = await storageService.findOrCreateAlbum(
+        name: 'dokumen bank',
+        category: VaultCategory.pribadi,
+      );
+      expect(reused.id, album1.id);
+
+      final albumOther = await storageService.createAlbum(
+        name: 'WhatsApp Backup',
+        category: VaultCategory.other,
+      );
+
+      final src1 = File(p.join(sourceDir.path, 'doc1.jpg'));
+      final src2 = File(p.join(sourceDir.path, 'doc2.jpg'));
+      await src1.writeAsBytes(Uint8List.fromList(<int>[10, 20, 30, 40]), flush: true);
+      await src2.writeAsBytes(Uint8List.fromList(<int>[50, 60, 70, 80]), flush: true);
+
+      final item1 = await storageService.importFile(
+        sourceFile: src1,
+        category: VaultCategory.pribadi,
+        mediaType: VaultMediaType.image,
+        albumId: album1.id,
+      );
+      final item2 = await storageService.importFile(
+        sourceFile: src2,
+        category: VaultCategory.pribadi,
+        mediaType: VaultMediaType.image,
+        albumId: album1.id,
+      );
+
+      // Verify album names are encrypted inside index.dat (zero plaintext leak).
+      final rawIndex = await File(p.join(tempDir.path, 'vault', 'index.dat')).readAsBytes();
+      final decodedRaw = utf8.decode(rawIndex, allowMalformed: true);
+      expect(decodedRaw, isNot(contains('Dokumen Bank')));
+      expect(decodedRaw, isNot(contains('WhatsApp Backup')));
+
+      // Rename album and move item2 across categories into albumOther.
+      final renamed = await storageService.renameAlbum(album1.id, 'Dokumen KTP');
+      expect(renamed.name, 'Dokumen KTP');
+
+      final movedItem2 = await storageService.moveItemToAlbum(item2, albumOther.id);
+      expect(movedItem2.category, VaultCategory.other);
+      expect(movedItem2.albumId, albumOther.id);
+      expect(
+        await File(p.join(tempDir.path, 'vault', 'other', item2.encryptedFileName)).exists(),
+        isTrue,
+      );
+
+      // Reload fresh service instance and verify albums + memberships survive.
+      final reloadedCrypto = CryptoService.withKey(fixedKey);
+      final reloadedSrv = VaultStorageService(
+        cryptoService: reloadedCrypto,
+        localVideoServer: LocalVideoServer(cryptoService: reloadedCrypto),
+        baseDirectory: tempDir,
+      );
+      await reloadedSrv.init();
+
+      final loadedPribadiAlbums = await reloadedSrv.listAlbums(VaultCategory.pribadi);
+      expect(loadedPribadiAlbums.single.name, 'Dokumen KTP');
+      expect((await reloadedSrv.listItemsInAlbum(album1.id)).map((e) => e.id), <String>[item1.id]);
+      expect((await reloadedSrv.listItemsInAlbum(albumOther.id)).map((e) => e.id), <String>[item2.id]);
+
+      // Delete album1 keeping media -> item1 remains in Pribadi with albumId == null.
+      await reloadedSrv.deleteAlbum(album1.id, deleteItems: false);
+      expect(await reloadedSrv.listAlbums(VaultCategory.pribadi), isEmpty);
+      final remainingPribadi = await reloadedSrv.listItems(VaultCategory.pribadi);
+      expect(remainingPribadi.single.id, item1.id);
+      expect(remainingPribadi.single.albumId, isNull);
+
+      // Delete albumOther with deleteItems: true -> item2 deleted permanently from disk.
+      await reloadedSrv.deleteAlbum(albumOther.id, deleteItems: true);
+      expect(await reloadedSrv.listItems(VaultCategory.other), isEmpty);
+      expect(
+        await File(p.join(tempDir.path, 'vault', 'other', item2.encryptedFileName)).exists(),
+        isFalse,
+      );
+      await reloadedSrv.stopAllVideoStreams();
+    });
   });
 }

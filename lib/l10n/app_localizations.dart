@@ -584,4 +584,107 @@ class AppStrings {
   String get adbGuideNote => isId
       ? 'Catatan: Pastikan semua aplikasi sudah ditampilkan kembali sebelum menonaktifkan Device Owner atau mencopot aplikasi ini.'
       : 'Note: Always unhide all hidden apps before removing Device Owner or uninstalling this app.';
+
+  // ---------------------------------------------------------------------------
+  // Vault Albums, Gallery Album Backup, Select All / Deselect All (v1.2.0)
+  // ---------------------------------------------------------------------------
+  String get albumsSectionTitle => isId ? 'Album Brankas' : 'Vault Albums';
+  String get createAlbumButton => isId ? 'Buat Album' : 'New Album';
+  String get backupGalleryAlbumButton =>
+      isId ? 'Backup Album Galeri' : 'Backup Gallery Album';
+  String get createAlbumDialogTitle =>
+      isId ? 'Buat Album Baru' : 'Create New Album';
+  String get renameAlbumDialogTitle => isId ? 'Ubah Nama Album' : 'Rename Album';
+  String get albumNameLabel => isId ? 'Nama Album' : 'Album Name';
+  String get albumNameHint =>
+      isId ? 'Contoh: Dokumen, Liburan, Keluarga' : 'e.g. Documents, Trips, Family';
+  String get albumNameEmptyError =>
+      isId ? 'Nama album tidak boleh kosong.' : 'Album name cannot be empty.';
+  String get saveButton => isId ? 'Simpan' : 'Save';
+  String get createButton => isId ? 'Buat' : 'Create';
+  String get renameAction => isId ? 'Ubah Nama' : 'Rename';
+  String get deleteAlbumAction => isId ? 'Hapus Album' : 'Delete Album';
+  String get deleteAlbumTitle => isId ? 'Hapus Album?' : 'Delete Album?';
+  String deleteAlbumBody(String albumName, int count) => isId
+      ? 'Album "$albumName" berisi $count item. Pilih apakah hanya menghapus albumnya saja (media tetap aman di brankas) atau ikut menghapus semua medianya permanen.'
+      : 'Album "$albumName" contains $count items. Choose whether to delete only the album (keeping media safe in the vault) or permanently delete all media inside it.';
+  String get deleteAlbumKeepMediaButton =>
+      isId ? 'Hapus Album Saja' : 'Delete Album Only';
+  String get deleteAlbumAndMediaButton =>
+      isId ? 'Hapus Album & Media' : 'Delete Album & Media';
+  String albumCreatedSuccess(String name) =>
+      isId ? 'Album "$name" berhasil dibuat.' : 'Album "$name" created.';
+  String albumRenamedSuccess(String name) => isId
+      ? 'Nama album diubah menjadi "$name".'
+      : 'Album renamed to "$name".';
+  String get albumDeletedSuccess =>
+      isId ? 'Album berhasil dihapus.' : 'Album deleted.';
+  String albumItemCount(int count) =>
+      isId ? '$count item' : (count == 1 ? '1 item' : '$count items');
+  String get albumEmptyPrompt => isId
+      ? 'Album ini masih kosong. Ketuk + untuk impor foto/video atau backup langsung dari album galeri.'
+      : 'This album is empty. Tap + to import photos/videos or back up a gallery album.';
+
+  // Move to Album
+  String get moveToAlbumAction =>
+      isId ? 'Pindahkan ke Album' : 'Move to Album';
+  String get moveToAlbumSubtitle => isId
+      ? 'Kelompokkan item ke dalam album brankas'
+      : 'Organize item into a vault album';
+  String get chooseAlbumTitle => isId ? 'Pilih Album Tujuan' : 'Choose Target Album';
+  String get noAlbumOption =>
+      isId ? 'Tanpa Album (Utama Tab)' : 'No Album (Main Tab)';
+  String movedToAlbumSuccess(String albumName) => isId
+      ? 'Dipindahkan ke album "$albumName".'
+      : 'Moved to album "$albumName".';
+  String get removedFromAlbumSuccess => isId
+      ? 'Dikeluarkan dari album (tetap di tab utama).'
+      : 'Removed from album (kept in main tab).';
+  String batchMovedToAlbumResult(int success, int total, String albumName) =>
+      isId
+          ? '$success/$total file dipindahkan ke album "$albumName"'
+          : '$success/$total files moved to album "$albumName"';
+  String batchRemovedFromAlbumResult(int success, int total) => isId
+      ? '$success/$total file dikeluarkan dari album'
+      : '$success/$total files removed from album';
+
+  // Media Picker: Select All / Deselect All & Gallery Album Backup
+  String get selectAllButton => isId ? 'Pilih Semua' : 'Select All';
+  String get deselectAllButton => isId ? 'Batal Pilih' : 'Deselect All';
+  String get selectingAllProgress =>
+      isId ? 'Memilih semua item di album...' : 'Selecting all items in album...';
+  String get pickerModeMedia => isId ? 'Pilih Media' : 'Pick Media';
+  String get pickerModeAlbums => isId ? 'Album Galeri' : 'Gallery Albums';
+  String get backupAlbumShortButton => isId ? 'Backup' : 'Backup';
+  String get browseAlbumTooltip => isId ? 'Lihat isi album' : 'Browse album';
+  String get noGalleryAlbumsFound => isId
+      ? 'Tidak ada album galeri ditemukan di perangkat.'
+      : 'No gallery albums found on this device.';
+  String saveAsVaultAlbumOption(String albumName) => isId
+      ? 'Simpan ke album brankas "$albumName"'
+      : 'Save into vault album "$albumName"';
+  String backupAlbumConfirmTitle(String albumName) =>
+      isId ? 'Backup Album "$albumName"?' : 'Backup Album "$albumName"?';
+  String backupAlbumConfirmBody(String albumName, int count) => isId
+      ? 'Seluruh $count foto/video di album galeri "$albumName" akan dienkripsi ke dalam brankas.'
+      : 'All $count photos/videos in gallery album "$albumName" will be encrypted into your vault.';
+  String get backupAlbumAutoCreateVaultAlbum => isId
+      ? 'Buat / gunakan album brankas dengan nama yang sama'
+      : 'Create / use a vault album with the same name';
+  String get backupNowButton => isId ? 'Backup Sekarang' : 'Backup Now';
+  String get preparingAlbumBackup => isId
+      ? 'Menyiapkan seluruh media di album...'
+      : 'Preparing all media in album...';
+  String importedToAlbumSuccess(int count, String albumName) => isId
+      ? '$count file berhasil dienkripsi ke album "$albumName".'
+      : '$count files encrypted into album "$albumName".';
+  String importedToAlbumWithFailures(
+    int count,
+    String albumName,
+    int failed,
+  ) =>
+      isId
+          ? '$count file disimpan ke album "$albumName" ($failed gagal).'
+          : '$count files saved to album "$albumName" ($failed failed).';
+  String get targetAlbumLockedPrefix => isId ? 'Album:' : 'Album:';
 }

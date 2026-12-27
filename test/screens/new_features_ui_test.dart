@@ -5,8 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kurs_converter/app.dart';
 import 'package:kurs_converter/models/hidden_app_item.dart';
 import 'package:kurs_converter/screens/app_picker_screen.dart';
+import 'package:kurs_converter/screens/hidden_apps_guide_screen.dart';
+import 'package:kurs_converter/screens/hidden_apps_screen.dart';
 import 'package:kurs_converter/screens/settings_screen.dart';
-import 'package:kurs_converter/screens/vault_screen.dart';
+import 'package:kurs_converter/screens/vault_home_screen.dart';
 import 'package:kurs_converter/services/app_services.dart';
 import 'package:kurs_converter/services/hidden_apps_service.dart';
 import 'package:kurs_converter/theme/app_theme.dart';
@@ -179,9 +181,9 @@ void main() {
     );
   });
 
-  group('VaultScreen Hidden Apps tab & AppPickerScreen', () {
+  group('VaultHomeScreen -> HiddenAppsScreen, Guide & AppPickerScreen', () {
     testWidgets(
-      'shows ADB guide in standard mode and adds/hides/launches banking apps in Device Owner mode',
+      'opens standalone HiddenAppsGuideScreen in standard mode and adds/hides/launches banking apps in Device Owner mode',
       (WidgetTester tester) async {
         final fakeHider = FakeAppHiderPlatformAdapter(
           isDeviceOwner: false,
@@ -204,31 +206,27 @@ void main() {
         await tester.runAsync(() async {
           await services.pinService.ensureInitialized();
           await services.vaultStorageService.init();
+          await services.fileVaultService.init();
           await services.hiddenAppsService.init();
         });
 
         await tester.pumpWidget(
           MaterialApp(
             theme: AppTheme.lightTheme,
-            home: VaultScreen(services: services),
+            home: VaultHomeScreen(services: services),
           ),
         );
         await _pumpUntil(
           tester,
-          () => find.byKey(const Key('hidden_apps_tab')).evaluate().isNotEmpty,
+          () => find.byKey(const Key('hub_card_apps')).evaluate().isNotEmpty,
         );
 
-        // Switch to 3rd tab: Aplikasi (Hidden Apps).
-        await tester.tap(find.byKey(const Key('hidden_apps_tab')));
+        // Open Hidden Apps module from Vault Home Hub.
+        await tester.ensureVisible(find.byKey(const Key('hub_card_apps')));
         await tester.pumpAndSettle();
-        await _pumpUntil(
-          tester,
-          () => find
-              .byKey(const Key('hidden_apps_capability_card'))
-              .evaluate()
-              .isNotEmpty,
-        );
+        await tester.tap(find.byKey(const Key('hub_card_apps')));
         await tester.pumpAndSettle();
+        expect(find.byType(HiddenAppsScreen), findsOneWidget);
 
         expect(
           find.byKey(const Key('hidden_apps_capability_card')),
@@ -240,19 +238,17 @@ void main() {
           findsOneWidget,
         );
 
-        // Open ADB Device Owner setup guide dialog.
+        // Open dedicated standalone HiddenAppsGuideScreen.
         await tester.tap(find.byKey(const Key('adb_setup_guide_button')));
         await tester.pumpAndSettle();
-        expect(
-          find.textContaining('adb shell dpm set-device-owner'),
-          findsOneWidget,
-        );
-        await tester.tap(find.text('Tutup'));
+        expect(find.byType(HiddenAppsGuideScreen), findsOneWidget);
+        expect(find.text('Panduan Sembunyikan Aplikasi'), findsOneWidget);
+        await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
 
         // Enable Device Owner mode on fake adapter and add BRImo via FAB -> AppPickerScreen.
         fakeHider.isDeviceOwner = true;
-        await tester.tap(find.byKey(const Key('vault_fab')));
+        await tester.tap(find.byKey(const Key('hidden_apps_fab')));
         await _pumpUntil(
           tester,
           () => find
@@ -285,7 +281,7 @@ void main() {
               .isNotEmpty,
         );
 
-        // Back in VaultScreen Hidden Apps tab: BRImo is listed & hidden from Home Screen.
+        // Back in HiddenAppsScreen: BRImo is listed & hidden from Home Screen.
         expect(
           find.byKey(const Key('hidden_app_tile_id.co.bri.brimo')),
           findsOneWidget,

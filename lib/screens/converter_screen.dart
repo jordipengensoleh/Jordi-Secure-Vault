@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:kurs_converter/l10n/app_localizations.dart';
 import 'package:kurs_converter/models/currency_models.dart';
-import 'package:kurs_converter/screens/vault_screen.dart';
+import 'package:kurs_converter/screens/vault_home_screen.dart';
 import 'package:kurs_converter/services/app_services.dart';
 import 'package:kurs_converter/services/exchange_rate_service.dart';
 import 'package:kurs_converter/theme/app_theme.dart';
@@ -173,7 +173,7 @@ class _ConverterScreenState extends State<ConverterScreen> {
         widget.services.autoLockService.markUnlocked();
         final destinationBuilder =
             widget.vaultBuilder ??
-            (_) => VaultScreen(services: widget.services);
+            (_) => VaultHomeScreen(services: widget.services);
         await Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(builder: destinationBuilder),
         );

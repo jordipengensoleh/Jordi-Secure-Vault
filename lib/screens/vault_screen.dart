@@ -1,9 +1,8 @@
 import 'dart:async';
 
 import 'package:kurs_converter/l10n/app_localizations.dart';
-import 'package:kurs_converter/models/hidden_app_item.dart';
+import 'package:kurs_converter/models/vault_filter_sort.dart';
 import 'package:kurs_converter/models/vault_item.dart';
-import 'package:kurs_converter/screens/app_picker_screen.dart';
 import 'package:kurs_converter/screens/converter_screen.dart';
 import 'package:kurs_converter/screens/media_picker_screen.dart';
 import 'package:kurs_converter/screens/photo_viewer_screen.dart';
@@ -12,17 +11,17 @@ import 'package:kurs_converter/screens/vault_album_screen.dart';
 import 'package:kurs_converter/screens/video_viewer_screen.dart';
 import 'package:kurs_converter/services/app_services.dart';
 import 'package:kurs_converter/theme/app_theme.dart';
-import 'package:kurs_converter/widgets/hidden_apps_tab.dart';
 import 'package:kurs_converter/widgets/vault_album_dialogs.dart';
+import 'package:kurs_converter/widgets/vault_filter_sort_bar.dart';
 import 'package:kurs_converter/widgets/vault_import_runner.dart';
 import 'package:kurs_converter/widgets/vault_item_actions_sheet.dart';
 import 'package:kurs_converter/widgets/vault_media_tile.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:photo_manager/photo_manager.dart';
 
-/// Main encrypted vault screen with three tabs:
-/// `Pribadi`/`Personal`, `Other`, and `Aplikasi`/`Hidden Apps`,
-/// plus encrypted custom Vault Albums and 1-tap Gallery Album backup.
+/// Main encrypted Gallery screen with three tabs:
+/// `Pribadi`/`Personal`, `Other`, and `Semua Media`/`All Media`,
+/// plus encrypted custom Vault Albums, universal Filter & Sort, and 1-tap backup.
 class VaultScreen extends StatefulWidget {
   const VaultScreen({
     super.key,
@@ -39,7 +38,7 @@ class VaultScreen extends StatefulWidget {
 
 class _VaultScreenState extends State<VaultScreen>
     with SingleTickerProviderStateMixin {
-  static const int _hiddenAppsTabIndex = 2;
+  static const int _allMediaTabIndex = 2;
 
   late final TabController _tabController;
   final VaultThumbnailMemoryCache _thumbCache = VaultThumbnailMemoryCache(
@@ -52,25 +51,43 @@ class _VaultScreenState extends State<VaultScreen>
   List<VaultAlbum> _otherAlbums = <VaultAlbum>[];
   final Set<String> _selectedIds = <String>{};
 
+  GalleryMediaFilter _mediaFilter = GalleryMediaFilter.all;
+  VaultSortOrder _sortOrder = VaultSortOrder.dateNewest;
+
   bool _isLoading = true;
   bool _isProcessingBatch = false;
   Object? _loadError;
 
   AppStrings get _s => AppStrings(widget.services.localeService.language);
 
-  bool get _isHiddenAppsTab => _tabController.index == _hiddenAppsTabIndex;
+  bool get _isAllMediaTab => _tabController.index == _allMediaTabIndex;
 
   VaultCategory get _currentCategory =>
       _tabController.index == 1 ? VaultCategory.other : VaultCategory.pribadi;
 
-  bool get _isSelectionMode => !_isHiddenAppsTab && _selectedIds.isNotEmpty;
+  bool get _isSelectionMode => _selectedIds.isNotEmpty;
 
-  List<VaultItem> _itemsFor(VaultCategory category) {
-    return category == VaultCategory.pribadi ? _pribadiItems : _otherItems;
+  List<VaultItem> _rawItemsForTab(int tabIndex) {
+    if (tabIndex == _allMediaTabIndex) {
+      return <VaultItem>[..._pribadiItems, ..._otherItems];
+    }
+    return tabIndex == 1 ? _otherItems : _pribadiItems;
   }
 
-  List<VaultAlbum> _albumsFor(VaultCategory category) {
-    return category == VaultCategory.pribadi ? _pribadiAlbums : _otherAlbums;
+  List<VaultItem> _filteredSortedItemsForTab(int tabIndex) {
+    return VaultFilterSortEngine.applyGalleryFilterAndSort(
+      _rawItemsForTab(tabIndex),
+      filter: _mediaFilter,
+      sortOrder: _sortOrder,
+    );
+  }
+
+  List<VaultAlbum> _albumsForTab(int tabIndex) {
+    if (tabIndex == _allMediaTabIndex) {
+      return <VaultAlbum>[..._pribadiAlbums, ..._otherAlbums]
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    }
+    return tabIndex == 1 ? _otherAlbums : _pribadiAlbums;
   }
 
   @override
@@ -166,11 +183,6 @@ class _VaultScreenState extends State<VaultScreen>
   }
 
   Future<void> _onFabPressed() async {
-    if (_isHiddenAppsTab) {
-      await _onAddHiddenAppsPressed();
-      return;
-    }
-
     final action = await showVaultAddActionsSheet(
       context,
       showCreateAlbum: true,
@@ -185,34 +197,6 @@ class _VaultScreenState extends State<VaultScreen>
         await _onImportPressed(openGalleryAlbumsView: true);
       case VaultAddAction.createAlbum:
         await _createAlbum(_currentCategory);
-    }
-  }
-
-  Future<void> _onAddHiddenAppsPressed() async {
-    final selectedApps = await Navigator.of(context)
-        .push<List<InstalledAppInfo>>(
-          MaterialPageRoute<List<InstalledAppInfo>>(
-            builder: (_) => AppPickerScreen(services: widget.services),
-          ),
-        );
-
-    if (!mounted || selectedApps == null || selectedApps.isEmpty) {
-      return;
-    }
-
-    final result = await widget.services.hiddenAppsService.addApps(
-      selectedApps,
-    );
-    if (!mounted) return;
-
-    if (result.systemHiddenCount > 0) {
-      _showSnackBar(_s.appHiddenBatchSuccess(result.systemHiddenCount));
-    } else if (result.addedCount > 0 || selectedApps.isNotEmpty) {
-      _showSnackBar(
-        _s.appAddedToListOnly(
-          result.addedCount > 0 ? result.addedCount : selectedApps.length,
-        ),
-      );
     }
   }
 
@@ -256,8 +240,8 @@ class _VaultScreenState extends State<VaultScreen>
   }
 
   Future<void> _deleteAlbum(VaultAlbum album) async {
-    final count = _itemsFor(
-      album.category,
+    final count = _rawItemsForTab(
+      album.category == VaultCategory.other ? 1 : 0,
     ).where((item) => item.albumId == album.id).length;
     final choice = await showDeleteAlbumDialog(
       context,
@@ -527,7 +511,9 @@ class _VaultScreenState extends State<VaultScreen>
   }
 
   void _toggleSelectAll() {
-    final List<VaultItem> currentItems = _itemsFor(_currentCategory);
+    final List<VaultItem> currentItems = _filteredSortedItemsForTab(
+      _tabController.index,
+    );
     setState(() {
       if (_selectedIds.length == currentItems.length) {
         _selectedIds.clear();
@@ -540,8 +526,8 @@ class _VaultScreenState extends State<VaultScreen>
   }
 
   List<VaultItem> _selectedItemsInActiveTab() {
-    return _itemsFor(
-      _currentCategory,
+    return _filteredSortedItemsForTab(
+      _tabController.index,
     ).where((item) => _selectedIds.contains(item.id)).toList();
   }
 
@@ -703,10 +689,11 @@ class _VaultScreenState extends State<VaultScreen>
     final VaultCategory targetCategory = oppositeVaultCategory(
       _currentCategory,
     );
-    final currentTabItems = _itemsFor(_currentCategory);
+    final currentTabItems = _filteredSortedItemsForTab(_tabController.index);
     final allSelected =
         currentTabItems.isNotEmpty &&
         _selectedIds.length == currentTabItems.length;
+    final canPop = Navigator.of(context).canPop();
 
     return Scaffold(
       backgroundColor: const Color(0xFF0E1624),
@@ -745,11 +732,12 @@ class _VaultScreenState extends State<VaultScreen>
                   tooltip: s.restoreToGalleryAction,
                   onPressed: _isProcessingBatch ? null : _exportSelectedBatch,
                 ),
-                IconButton(
-                  icon: const Icon(Icons.drive_file_move_outline),
-                  tooltip: s.moveToCategoryAction(targetCategory),
-                  onPressed: _isProcessingBatch ? null : _moveSelectedBatch,
-                ),
+                if (!_isAllMediaTab)
+                  IconButton(
+                    icon: const Icon(Icons.drive_file_move_outline),
+                    tooltip: s.moveToCategoryAction(targetCategory),
+                    onPressed: _isProcessingBatch ? null : _moveSelectedBatch,
+                  ),
                 IconButton(
                   icon: const Icon(Icons.delete_forever_rounded),
                   tooltip: s.deletePermanentButton,
@@ -758,14 +746,16 @@ class _VaultScreenState extends State<VaultScreen>
               ],
             )
           : AppBar(
-              automaticallyImplyLeading: false,
+              automaticallyImplyLeading: canPop,
               backgroundColor: AppTheme.primaryBlue,
               foregroundColor: Colors.white,
               elevation: 0,
               title: Row(
                 children: [
-                  const Icon(Icons.shield_outlined, size: 22),
-                  const SizedBox(width: 10),
+                  if (!canPop) ...[
+                    const Icon(Icons.shield_outlined, size: 22),
+                    const SizedBox(width: 10),
+                  ],
                   Expanded(
                     child: Text(
                       s.vaultTitle,
@@ -807,21 +797,52 @@ class _VaultScreenState extends State<VaultScreen>
                     text: s.tabOther,
                   ),
                   Tab(
-                    key: const Key('hidden_apps_tab'),
-                    icon: const Icon(Icons.apps_rounded, size: 20),
-                    text: s.tabHiddenApps,
+                    key: const Key('all_media_tab'),
+                    icon: const Icon(Icons.perm_media_outlined, size: 20),
+                    text: s.tabAllMedia,
                   ),
                 ],
               ),
             ),
       body: Stack(
         children: [
-          TabBarView(
-            controller: _tabController,
+          Column(
             children: [
-              _buildMediaTabContent(VaultCategory.pribadi, _pribadiItems),
-              _buildMediaTabContent(VaultCategory.other, _otherItems),
-              HiddenAppsTab(services: widget.services),
+              VaultFilterSortBar<GalleryMediaFilter>(
+                language: widget.services.localeService.language,
+                sortOrder: _sortOrder,
+                onSortChanged: (o) => setState(() => _sortOrder = o),
+                sortButtonKey: const Key('gallery_sort_button'),
+                selectedFilter: _mediaFilter,
+                onFilterChanged: (f) => setState(() => _mediaFilter = f),
+                filterOptions: <FilterChipOption<GalleryMediaFilter>>[
+                  FilterChipOption(
+                    value: GalleryMediaFilter.all,
+                    label: s.filterAll,
+                    chipKey: const Key('gallery_filter_all'),
+                  ),
+                  FilterChipOption(
+                    value: GalleryMediaFilter.photos,
+                    label: s.filterPhotos,
+                    chipKey: const Key('gallery_filter_photos'),
+                  ),
+                  FilterChipOption(
+                    value: GalleryMediaFilter.videos,
+                    label: s.filterVideos,
+                    chipKey: const Key('gallery_filter_videos'),
+                  ),
+                ],
+              ),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildMediaTabContent(0, VaultCategory.pribadi),
+                    _buildMediaTabContent(1, VaultCategory.other),
+                    _buildMediaTabContent(_allMediaTabIndex, null),
+                  ],
+                ),
+              ),
             ],
           ),
           if (_isProcessingBatch)
@@ -841,16 +862,14 @@ class _VaultScreenState extends State<VaultScreen>
               key: const Key('vault_fab'),
               backgroundColor: AppTheme.primaryBlue,
               foregroundColor: Colors.white,
-              tooltip: _isHiddenAppsTab
-                  ? s.addHiddenAppTooltip
-                  : s.importMediaTooltip,
+              tooltip: s.importMediaTooltip,
               onPressed: _onFabPressed,
               child: const Icon(Icons.add),
             ),
     );
   }
 
-  Widget _buildMediaTabContent(VaultCategory category, List<VaultItem> items) {
+  Widget _buildMediaTabContent(int tabIndex, VaultCategory? category) {
     final s = _s;
     if (_isLoading) {
       return const Center(
@@ -889,16 +908,18 @@ class _VaultScreenState extends State<VaultScreen>
         ),
       );
     }
-    return _buildCategoryGrid(category, items);
+    return _buildCategoryGrid(tabIndex, category);
   }
 
-  Widget _buildCategoryGrid(VaultCategory category, List<VaultItem> items) {
+  Widget _buildCategoryGrid(int tabIndex, VaultCategory? category) {
     final s = _s;
-    final albums = _albumsFor(category);
+    final rawItems = _rawItemsForTab(tabIndex);
+    final items = _filteredSortedItemsForTab(tabIndex);
+    final albums = _albumsForTab(tabIndex);
 
     final albumStrip = VaultAlbumsStrip(
       albums: albums,
-      allCategoryItems: items,
+      allCategoryItems: rawItems,
       thumbnailCache: _thumbCache,
       loadThumbnail: widget.services.vaultStorageService.readThumbnailBytes,
       language: widget.services.localeService.language,
@@ -908,6 +929,11 @@ class _VaultScreenState extends State<VaultScreen>
     );
 
     if (items.isEmpty) {
+      final emptyMessage = rawItems.isNotEmpty
+          ? s.filterNoMatches
+          : (category != null
+                ? s.vaultEmptyPrompt(category)
+                : s.allMediaEmptyPrompt);
       return Column(
         children: [
           albumStrip,
@@ -940,14 +966,16 @@ class _VaultScreenState extends State<VaultScreen>
                               child: Icon(
                                 category == VaultCategory.pribadi
                                     ? Icons.lock_person_outlined
-                                    : Icons.folder_special_outlined,
+                                    : category == VaultCategory.other
+                                    ? Icons.folder_special_outlined
+                                    : Icons.perm_media_outlined,
                                 color: const Color(0xFF64B5F6),
                                 size: 40,
                               ),
                             ),
                             const SizedBox(height: 20),
                             Text(
-                              s.vaultEmptyPrompt(category),
+                              emptyMessage,
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 color: Colors.white70,
@@ -988,8 +1016,9 @@ class _VaultScreenState extends State<VaultScreen>
                 (context, index) {
                   final VaultItem item = items[index];
                   final bool selected = _selectedIds.contains(item.id);
+                  final keyPrefix = category?.folderName ?? 'all';
                   return VaultMediaTile(
-                    key: ValueKey<String>('${category.folderName}_${item.id}'),
+                    key: ValueKey<String>('${keyPrefix}_${item.id}'),
                     item: item,
                     thumbnailCache: _thumbCache,
                     loadThumbnail:

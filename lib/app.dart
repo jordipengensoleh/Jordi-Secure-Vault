@@ -60,6 +60,7 @@ class _KursConverterAppState extends State<KursConverterApp>
 
     _services.autoLockService.markLocked();
     unawaited(_services.vaultStorageService.stopAllVideoStreams());
+    unawaited(_services.fileVaultService.cleanupPreviewCache());
 
     _navigatorKey.currentState?.pushAndRemoveUntil<void>(
       PageRouteBuilder<void>(

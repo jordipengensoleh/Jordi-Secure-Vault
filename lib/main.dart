@@ -9,6 +9,7 @@ Future<void> main() async {
   await services.localeService.init();
   await services.pinService.ensureInitialized();
   await services.vaultStorageService.init();
+  await services.fileVaultService.init();
   await services.exchangeRateService.init();
   await services.hiddenAppsService.init();
 

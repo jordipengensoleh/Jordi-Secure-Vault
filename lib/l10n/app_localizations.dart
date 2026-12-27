@@ -751,4 +751,223 @@ class AppStrings {
       isId
           ? '$newlyImported file baru berhasil dienkripsi dan $skippedExisting file lainnya sudah tersimpan di brankas (total $totalToDelete file aman di brankas).\n\nHapus $totalToDelete file aslinya dari galeri publik agar tidak lagi terlihat di galeri?'
           : '$newlyImported new files were encrypted and $skippedExisting others are already saved in the vault ($totalToDelete files safely backed up).\n\nDelete all $totalToDelete originals from the public gallery?';
+
+  // ---------------------------------------------------------------------------
+  // v2.0.0 Vault Home Hub (Samsung Secure Folder style), Universal Filter/Sort,
+  // Documents Vault, Private Folders Vault, and Dedicated Hidden Apps Guide
+  // ---------------------------------------------------------------------------
+  String get vaultHubTitle => isId ? 'Brankas Aman' : 'Secure Vault';
+  String get vaultHubSubtitle => isId
+      ? 'Semua file dienkripsi AES-256 di penyimpanan privat perangkat'
+      : 'All files encrypted with AES-256 in private on-device storage';
+  String get vaultHubSummaryTitle =>
+      isId ? 'Ringkasan Brankas' : 'Vault Overview';
+  String get hubGalleryTitle => isId ? 'Galeri' : 'Gallery';
+  String get hubGalleryDesc =>
+      isId ? 'Foto, video & album privat' : 'Private photos, videos & albums';
+  String get hubDocumentsTitle => isId ? 'Dokumen' : 'Documents';
+  String get hubDocumentsDesc =>
+      isId ? 'PDF, Word, Excel & arsip' : 'PDF, Word, Excel & archives';
+  String get hubFoldersTitle => isId ? 'Folder' : 'Folders';
+  String get hubFoldersDesc =>
+      isId ? 'Sembunyikan folder dari HP' : 'Hide & encrypt phone folders';
+  String get hubAppsTitle => isId ? 'Aplikasi' : 'Apps';
+  String get hubAppsDesc =>
+      isId ? 'Sembunyikan aplikasi & panduan' : 'Hide apps & setup guide';
+  String get hubSecurityCardTitle =>
+      isId ? 'Pengaturan & Keamanan' : 'Settings & Security';
+  String get hubSecurityCardSubtitle => isId
+      ? 'Ubah PIN, bahasa ID/EN & info penyimpanan'
+      : 'Change PIN, ID/EN language & storage info';
+  String get tabAllMedia => isId ? 'Semua Media' : 'All Media';
+  String get allMediaEmptyPrompt => isId
+      ? 'Belum ada foto atau video di brankas. Ketuk tombol + untuk mengimpor.'
+      : 'No photos or videos in the vault yet. Tap + to import.';
+
+  // Universal Filter & Sort Labels
+  String get sortButtonLabel => isId ? 'Urutkan' : 'Sort';
+  String get sortDateNewest => isId ? 'Tanggal Terbaru' : 'Newest First';
+  String get sortDateOldest => isId ? 'Tanggal Terlama' : 'Oldest First';
+  String get sortSizeLargest => isId ? 'Ukuran Terbesar' : 'Largest Size';
+  String get sortSizeSmallest => isId ? 'Ukuran Terkecil' : 'Smallest Size';
+  String get sortFileType => isId ? 'Jenis File' : 'File Type';
+  String get sortNameAsc => isId ? 'Nama (A-Z)' : 'Name (A-Z)';
+  String get filterOtherDocs => isId ? 'Lainnya' : 'Other';
+  String get filterNoMatches => isId
+      ? 'Tidak ada file yang cocok dengan filter ini.'
+      : 'No files match the selected filter.';
+
+  // Documents Vault
+  String get documentsVaultTitle =>
+      isId ? 'Dokumen Rahasia' : 'Private Documents';
+  String get searchDocumentsHint =>
+      isId ? 'Cari nama atau format dokumen...' : 'Search document name or type...';
+  String get importDocumentsTooltip =>
+      isId ? 'Impor dokumen rahasia' : 'Import private documents';
+  String get documentsEmptyTitle =>
+      isId ? 'Belum ada dokumen tersimpan' : 'No private documents yet';
+  String get documentsEmptyBody => isId
+      ? 'Ketuk tombol + untuk mengenkripsi file PDF, Word (DOC/DOCX), Excel (XLS/XLSX), PowerPoint, atau catatan penting lainnya.'
+      : 'Tap the + button to encrypt PDF, Word (DOC/DOCX), Excel (XLS/XLSX), PowerPoint, or other sensitive files.';
+  String documentsImportedSuccess(int count) => isId
+      ? '$count dokumen berhasil dienkripsi ke brankas.'
+      : '$count documents encrypted into the vault.';
+  String get deleteOriginalDocsTitle => isId
+      ? 'Hapus dokumen asli dari penyimpanan HP?'
+      : 'Delete original documents from phone storage?';
+  String deleteOriginalDocsBody(int count) => isId
+      ? '$count dokumen sudah terenkripsi aman di brankas. Ingin menghapus file aslinya dari folder HP?'
+      : '$count documents are safely encrypted in the vault. Delete the originals from device storage?';
+  String get restoreDocumentAction =>
+      isId ? 'Kembalikan ke Documents/Restored' : 'Restore to Documents/Restored';
+  String documentRestoredSuccess(String dest) =>
+      isId ? 'File berhasil dikembalikan ke $dest.' : 'File restored to $dest.';
+  String get documentDeletedSuccess =>
+      isId ? 'File dihapus permanen dari brankas.' : 'File permanently deleted.';
+  String get openDocumentAction => isId ? 'Buka Pratinjau' : 'Open Preview';
+  String pdfPageIndicator(int current, int total) =>
+      isId ? 'Halaman $current dari $total' : 'Page $current of $total';
+  String get previewNotSupportedTitle => isId
+      ? 'Pratinjau langsung belum tersedia untuk format ini'
+      : 'Inline preview is not available for this format';
+  String get previewNotSupportedBody => isId
+      ? 'File ini tetap terenkripsi aman dengan AES-256. Gunakan tombol di bawah untuk mengembalikan salinan ke Documents/Restored jika ingin membukanya dengan aplikasi Office.'
+      : 'This file remains safely encrypted with AES-256. Tap below to restore a copy to Documents/Restored if you need to open it in an Office app.';
+  String get loadingDocumentPreview =>
+      isId ? 'Mendekripsi dokumen...' : 'Decrypting document...';
+  String get documentPreviewError =>
+      isId ? 'Gagal membuka pratinjau dokumen.' : 'Could not render document preview.';
+
+  // Private Folders Vault
+  String get foldersVaultTitle => isId ? 'Folder Rahasia' : 'Private Folders';
+  String get hideDeviceFolderAction =>
+      isId ? 'Sembunyikan Folder dari HP' : 'Hide Folder from Phone';
+  String get hideDeviceFolderSubtitle => isId
+      ? 'Pilih 1 folder di HP, enkripsi seluruh isinya, lalu hapus folder aslinya'
+      : 'Pick a phone folder, encrypt all files inside, and optionally remove the original';
+  String get createPrivateFolderAction =>
+      isId ? 'Buat Folder Baru' : 'Create New Folder';
+  String get createPrivateFolderSubtitle => isId
+      ? 'Buat folder terenkripsi kosong lalu tambahkan file apa saja ke dalamnya'
+      : 'Create an empty encrypted folder and add any files inside';
+  String get createFolderDialogTitle =>
+      isId ? 'Buat Folder Baru' : 'Create New Folder';
+  String get renameFolderDialogTitle =>
+      isId ? 'Ubah Nama Folder' : 'Rename Folder';
+  String get folderNameLabel => isId ? 'Nama Folder' : 'Folder Name';
+  String get folderNameHint => isId
+      ? 'Contoh: Pajak 2026, Berkas Kerja, Bisnis'
+      : 'e.g. Taxes 2026, Work Files, Business';
+  String get folderNameEmptyError =>
+      isId ? 'Nama folder tidak boleh kosong.' : 'Folder name cannot be empty.';
+  String folderCreatedSuccess(String name) =>
+      isId ? 'Folder "$name" berhasil dibuat.' : 'Folder "$name" created.';
+  String folderRenamedSuccess(String name) =>
+      isId ? 'Nama folder diubah menjadi "$name".' : 'Folder renamed to "$name".';
+  String get deleteFolderTitle => isId ? 'Hapus Folder?' : 'Delete Folder?';
+  String deleteFolderBody(String name, int count) => isId
+      ? 'Folder "$name" dan seluruh $count file terenkripsi di dalamnya akan dihapus permanen.'
+      : 'Folder "$name" and all $count encrypted files inside it will be permanently deleted.';
+  String get folderDeletedSuccess =>
+      isId ? 'Folder dan seluruh isinya dihapus permanen.' : 'Folder and its files deleted permanently.';
+  String get foldersEmptyTitle =>
+      isId ? 'Belum ada folder rahasia' : 'No private folders yet';
+  String get foldersEmptyBody => isId
+      ? 'Ketuk tombol + untuk menyembunyikan folder langsung dari penyimpanan HP atau membuat folder terenkripsi baru.'
+      : 'Tap + to hide an entire folder from your phone storage or create a new encrypted folder.';
+  String get folderFilesEmptyPrompt => isId
+      ? 'Folder ini masih kosong. Ketuk + untuk menambahkan file dari HP.'
+      : 'This folder is empty. Tap + to add encrypted files.';
+  String get folderPickedEmptyMessage => isId
+      ? 'Folder yang dipilih kosong atau tidak memiliki file yang bisa dibaca.'
+      : 'The selected folder is empty or contains no readable files.';
+  String deleteOriginalFolderTitle(String folderName) => isId
+      ? 'Sembunyikan (hapus) folder asli "$folderName"?'
+      : 'Hide (remove) original folder "$folderName"?';
+  String deleteOriginalFolderBody(String folderName, int count) => isId
+      ? 'Sebanyak $count file dari folder "$folderName" sudah terenkripsi aman di dalam brankas.\n\nHapus folder aslinya dari penyimpanan HP agar tidak lagi terlihat di File Manager?'
+      : 'All $count files from "$folderName" are safely encrypted in the vault.\n\nDelete the original folder from device storage so it disappears from your File Manager?';
+  String get keepOriginalFolderButton =>
+      isId ? 'Biarkan di HP' : 'Keep on Phone';
+  String get deleteOriginalFolderButton =>
+      isId ? 'Hapus Folder Asli' : 'Remove Original Folder';
+  String get originalFolderDeletedSuccess => isId
+      ? 'Folder asli berhasil dihapus dari penyimpanan HP.'
+      : 'Original folder removed from phone storage.';
+  String get originalFolderDeleteFailed => isId
+      ? 'File sudah aman di brankas, namun Android menolak menghapus folder asli secara otomatis. Anda dapat menghapusnya manual di File Manager.'
+      : 'Files are safely encrypted, but Android blocked deleting the original folder automatically. You can remove it manually in your File Manager.';
+  String get restoreWholeFolderAction =>
+      isId ? 'Kembalikan Seluruh Folder' : 'Restore Entire Folder';
+  String folderRestoredSuccess(int count, String folderName) => isId
+      ? '$count file dikembalikan ke Documents/Restored/$folderName.'
+      : '$count files restored to Documents/Restored/$folderName.';
+  String get addFilesToFolderAction =>
+      isId ? 'Tambah File ke Folder' : 'Add Files to Folder';
+  String get searchFilesInFolderHint =>
+      isId ? 'Cari file di folder ini...' : 'Search files in this folder...';
+  String get fileVaultSectionLabel =>
+      isId ? 'Dokumen & Folder' : 'Documents & Folders';
+
+  // Dedicated Hidden Apps Screen & In-App Guide
+  String get hiddenAppsScreenTitle =>
+      isId ? 'Aplikasi Tersembunyi' : 'Hidden Apps';
+  String get openHiddenAppsGuideButton =>
+      isId ? 'Panduan & Cara Pakai' : 'Setup Guide & How-To';
+  String get hiddenAppsGuideTitle =>
+      isId ? 'Panduan Sembunyikan Aplikasi' : 'Hidden Apps Guide';
+  String get guideOverviewTitle =>
+      isId ? 'Bagaimana Cara Kerjanya di Android?' : 'How Does App Hiding Work on Android?';
+  String get guideOverviewBody => isId
+      ? 'Android melarang aplikasi biasa menyembunyikan ikon aplikasi lain di Home Screen demi mencegah malware. Karena itu, aplikasi ini menyediakan 2 mode resmi tanpa root agar aplikasi perbankan (m-banking) tetap aman dari deteksi root:'
+      : 'Android prevents regular apps from removing other app icons from the Home Screen to stop malware. Therefore, this app offers 2 official no-root modes so banking apps stay safe from root checks:';
+  String get guideMode1Title =>
+      isId ? 'Mode 1 — Standar (Langsung Pakai, Tanpa PC)' : 'Mode 1 — Standard (Ready Immediately, No PC)';
+  String get guideMode1Body => isId
+      ? '• Simpan daftar aplikasi privat secara terenkripsi di dalam brankas.\n'
+        '• Buka aplikasi langsung dari dalam brankas.\n'
+        '• Gunakan tombol "Buka Pengaturan Sembunyi HP" untuk memanfaatkan fitur sembunyi bawaan Xiaomi/Samsung/OPPO/Vivo tanpa perlu logout akun Google.'
+      : '• Keep an encrypted list of private apps inside the vault.\n'
+        '• Launch apps directly from inside the vault.\n'
+        '• Use "Open Phone Hide-Apps Settings" to jump to built-in Xiaomi/Samsung/OPPO/Vivo hiding without removing Google accounts.';
+  String get guideMode2Title =>
+      isId ? 'Mode 2 — Sembunyi Penuh / Device Owner (Tanpa Root)' : 'Mode 2 — Full System Hide / Device Owner (No Root)';
+  String get guideMode2Body => isId
+      ? '• Ikon aplikasi benar-benar hilang dari Home Screen & App Drawer (bukan masuk folder Hidden Apps bawaan HP yang mudah ketebak).\n'
+        '• Tanpa root sehingga deteksi root m-banking tetap aman.\n'
+        '• Otomatis sembunyi kembali saat Anda kembali ke Kurs Converter.'
+      : '• App icons disappear completely from Home Screen & App Drawer (not placed in obvious OEM hidden folders).\n'
+        '• No root required, keeping banking root-detection checks safe.\n'
+        '• Automatically re-hides when you return to Kurs Converter.';
+  String get guide2faWarningTitle =>
+      isId ? 'Penting Sebelum Logout Akun Google (2FA)' : 'Important Before Removing Accounts (2FA)';
+  String get guide2faWarningBody => isId
+      ? 'Syarat resmi Android untuk perintah Device Owner (1x di awal) adalah menghapus sementara akun di Pengaturan HP → Akun. Jika akun Google Anda memakai 2FA, pastikan nomor HP aktif & Kode Cadangan (Backup Codes 8 digit) sudah disimpan sebelum logout sementara agar login ulang lancar.'
+      : 'Android requires temporarily removing accounts in Settings → Accounts once to assign Device Owner. If your Google accounts use 2FA, make sure you have an active phone number and 8-digit Backup Codes saved before signing out.';
+  String get guideStepByStepTitle =>
+      isId ? 'Langkah Aktivasi Mode Sembunyi Penuh (ADB)' : 'Step-by-Step Full Hide Activation (ADB)';
+  String get guideStepByStepBody => isId
+      ? '1. Aktifkan Opsi Pengembang & USB Debugging di HP.\n'
+        '2. Pastikan Dual Apps / Second Space / Work Profile tidak aktif.\n'
+        '3. Hapus sementara akun di Pengaturan HP → Akun (data cloud aman, nanti login lagi).\n'
+        '4. Sambungkan HP ke PC/Laptop, cek koneksi dengan perintah pertama, lalu jalankan perintah aktivasi:'
+      : '1. Enable Developer Options & USB Debugging on your phone.\n'
+        '2. Ensure Dual Apps / Second Space / Work Profile are disabled.\n'
+        '3. Temporarily remove accounts in Android Settings → Accounts (cloud data stays safe).\n'
+        '4. Connect your phone to a PC, verify connection with the first command, then run the activation command:';
+  String get guideCheckDeviceCmdLabel =>
+      isId ? '1. Cek Koneksi HP:' : '1. Verify Phone Connection:';
+  String get guideActivateCmdLabel =>
+      isId ? '2. Aktifkan Sembunyi Penuh:' : '2. Enable Full System Hide:';
+  String get guideDeactivateCmdLabel =>
+      isId ? '3. Nonaktifkan (sebelum uninstall):' : '3. Disable (before uninstalling):';
+  String get guideUninstallTitle =>
+      isId ? 'Cara Aman Menghapus / Uninstall Aplikasi' : 'How to Safely Uninstall';
+  String get guideUninstallBody => isId
+      ? '1. Buka tab Aplikasi Tersembunyi → pastikan semua aplikasi sudah ditampilkan kembali (Unhide).\n'
+        '2. Jalankan perintah Nonaktifkan di atas lewat ADB.\n'
+        '3. Setelah itu Kurs Converter bisa di-uninstall seperti aplikasi biasa.'
+      : '1. Open Hidden Apps → unhide all hidden apps so they return to your Home Screen.\n'
+        '2. Run the Disable ADB command above.\n'
+        '3. You can then uninstall Kurs Converter normally.';
 }

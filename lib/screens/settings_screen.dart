@@ -1,4 +1,5 @@
 import 'package:kurs_converter/l10n/app_localizations.dart';
+import 'package:kurs_converter/models/vault_file_item.dart';
 import 'package:kurs_converter/models/vault_item.dart';
 import 'package:kurs_converter/services/app_services.dart';
 import 'package:kurs_converter/services/locale_service.dart';
@@ -24,6 +25,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final TextEditingController _confirmPinController = TextEditingController();
 
   VaultStorageStats? _stats;
+  FileVaultStorageStats _fileStats = const FileVaultStorageStats();
   bool _isLoadingStats = true;
   bool _hasStatsError = false;
 
@@ -62,10 +64,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _hasStatsError = false;
     });
     try {
-      final stats = await widget.services.vaultStorageService.getStorageStats();
+      final results = await Future.wait<Object>([
+        widget.services.vaultStorageService.getStorageStats(),
+        widget.services.fileVaultService.getStorageStats(),
+      ]);
       if (!mounted) return;
       setState(() {
-        _stats = stats;
+        _stats = results[0] as VaultStorageStats;
+        _fileStats = results[1] as FileVaultStorageStats;
         _isLoadingStats = false;
       });
     } catch (_) {
@@ -469,6 +475,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           label: s.categoryFileCount(VaultCategory.other, stats.otherItems),
           sizeLabel: VaultStorageStats.formatBytes(stats.otherBytes),
         ),
+        if (_fileStats.totalFiles > 0) ...[
+          const SizedBox(height: 8),
+          _buildCategoryRow(
+            color: const Color(0xFFFB923C),
+            label:
+                '${s.fileVaultSectionLabel} (${_fileStats.totalFiles} file)',
+            sizeLabel: VaultStorageStats.formatBytes(_fileStats.totalBytes),
+          ),
+        ],
         const SizedBox(height: 16),
         const Divider(),
         const SizedBox(height: 14),

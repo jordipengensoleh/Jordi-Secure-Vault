@@ -1,8 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:kurs_converter/l10n/app_localizations.dart';
 import 'package:kurs_converter/models/hidden_app_item.dart';
+import 'package:kurs_converter/screens/hidden_apps_guide_screen.dart';
 import 'package:kurs_converter/services/app_services.dart';
 import 'package:kurs_converter/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -136,81 +137,9 @@ class _HiddenAppsTabState extends State<HiddenAppsTab> {
   }
 
   Future<void> _showAdbGuideDialog() async {
-    final s = AppStrings(widget.services.localeService.language);
-    final caps = widget.services.hiddenAppsService.capabilities;
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            const Icon(Icons.terminal_rounded, color: AppTheme.primaryBlue),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                s.adbGuideTitle,
-                style: const TextStyle(fontSize: 17),
-              ),
-            ),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(s.adbGuideIntro, style: const TextStyle(fontSize: 13)),
-              const SizedBox(height: 12),
-              Text(
-                s.adbGuideSteps,
-                style: const TextStyle(fontSize: 13, height: 1.45),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                s.adbCommandLabel,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              _CopyableCommandBox(
-                command: caps.adbSetDeviceOwnerCommand,
-                copyLabel: s.copy,
-                onCopied: () => _showSnack(s.copiedToClipboard),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                s.adbRemoveLabel,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              _CopyableCommandBox(
-                command: caps.adbRemoveDeviceOwnerCommand,
-                copyLabel: s.copy,
-                onCopied: () => _showSnack(s.copiedToClipboard),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                s.adbGuideNote,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.textSecondary,
-                  fontStyle: FontStyle.italic,
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(s.close),
-          ),
-        ],
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => HiddenAppsGuideScreen(services: widget.services),
       ),
     );
   }
@@ -656,56 +585,6 @@ class _EntryIcon extends StatelessWidget {
         Icons.apps_rounded,
         color: Color(0xFF64B5F6),
         size: 24,
-      ),
-    );
-  }
-}
-
-class _CopyableCommandBox extends StatelessWidget {
-  const _CopyableCommandBox({
-    required this.command,
-    required this.copyLabel,
-    required this.onCopied,
-  });
-
-  final String command;
-  final String copyLabel;
-  final VoidCallback onCopied;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0E1624),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: SelectableText(
-              command,
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 11.5,
-                color: Color(0xFF93C5FD),
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: copyLabel,
-            icon: const Icon(
-              Icons.copy_rounded,
-              size: 18,
-              color: Colors.white70,
-            ),
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: command));
-              onCopied();
-            },
-          ),
-        ],
       ),
     );
   }

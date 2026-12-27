@@ -1,4 +1,5 @@
 import 'package:kurs_converter/l10n/app_localizations.dart';
+import 'package:kurs_converter/models/vault_filter_sort.dart';
 import 'package:kurs_converter/models/vault_item.dart';
 import 'package:kurs_converter/screens/media_picker_screen.dart';
 import 'package:kurs_converter/screens/photo_viewer_screen.dart';
@@ -6,6 +7,7 @@ import 'package:kurs_converter/screens/video_viewer_screen.dart';
 import 'package:kurs_converter/services/app_services.dart';
 import 'package:kurs_converter/theme/app_theme.dart';
 import 'package:kurs_converter/widgets/vault_album_dialogs.dart';
+import 'package:kurs_converter/widgets/vault_filter_sort_bar.dart';
 import 'package:kurs_converter/widgets/vault_import_runner.dart';
 import 'package:kurs_converter/widgets/vault_item_actions_sheet.dart';
 import 'package:kurs_converter/widgets/vault_media_tile.dart';
@@ -40,12 +42,22 @@ class _VaultAlbumScreenState extends State<VaultAlbumScreen> {
   List<VaultItem> _items = <VaultItem>[];
   final Set<String> _selectedIds = <String>{};
 
+  GalleryMediaFilter _mediaFilter = GalleryMediaFilter.all;
+  VaultSortOrder _sortOrder = VaultSortOrder.dateNewest;
+
   bool _isLoading = true;
   bool _isProcessingBatch = false;
   bool _hasChanges = false;
 
   AppStrings get _s => AppStrings(widget.services.localeService.language);
   bool get _isSelectionMode => _selectedIds.isNotEmpty;
+
+  List<VaultItem> get _visibleItems =>
+      VaultFilterSortEngine.applyGalleryFilterAndSort(
+        _items,
+        filter: _mediaFilter,
+        sortOrder: _sortOrder,
+      );
 
   @override
   void initState() {
@@ -612,75 +624,111 @@ class _VaultAlbumScreenState extends State<VaultAlbumScreen> {
               ),
         body: Stack(
           children: [
-            if (_isLoading)
-              const Center(
-                child: CircularProgressIndicator(color: Colors.white),
-              )
-            else if (_items.isEmpty)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 80,
-                        height: 80,
-                        decoration: BoxDecoration(
-                          color: AppTheme.primaryBlue.withValues(alpha: 0.16),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.photo_album_outlined,
-                          color: Color(0xFF64B5F6),
-                          size: 38,
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        s.albumEmptyPrompt,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 14.5,
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
+            Column(
+              children: [
+                VaultFilterSortBar<GalleryMediaFilter>(
+                  language: widget.services.localeService.language,
+                  sortOrder: _sortOrder,
+                  onSortChanged: (o) => setState(() => _sortOrder = o),
+                  sortButtonKey: const Key('album_sort_button'),
+                  selectedFilter: _mediaFilter,
+                  onFilterChanged: (f) => setState(() => _mediaFilter = f),
+                  filterOptions: <FilterChipOption<GalleryMediaFilter>>[
+                    FilterChipOption(
+                      value: GalleryMediaFilter.all,
+                      label: s.filterAll,
+                    ),
+                    FilterChipOption(
+                      value: GalleryMediaFilter.photos,
+                      label: s.filterPhotos,
+                    ),
+                    FilterChipOption(
+                      value: GalleryMediaFilter.videos,
+                      label: s.filterVideos,
+                    ),
+                  ],
                 ),
-              )
-            else
-              RefreshIndicator(
-                onRefresh: _loadAlbumItems,
-                color: AppTheme.primaryBlue,
-                child: GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(8, 10, 8, 88),
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    crossAxisSpacing: 6,
-                    mainAxisSpacing: 6,
-                    childAspectRatio: 1,
-                  ),
-                  itemCount: _items.length,
-                  itemBuilder: (context, index) {
-                    final item = _items[index];
-                    return VaultMediaTile(
-                      key: ValueKey<String>('album_${_album.id}_${item.id}'),
-                      item: item,
-                      thumbnailCache: _thumbCache,
-                      loadThumbnail:
-                          widget.services.vaultStorageService.readThumbnailBytes,
-                      isSelectionMode: _isSelectionMode,
-                      isSelected: _selectedIds.contains(item.id),
-                      onTap: () => _openItem(item),
-                      onLongPress: () => _showItemActions(item),
-                      onMorePressed: () => _showItemActions(item),
-                    );
-                  },
+                Expanded(
+                  child: _isLoading
+                      ? const Center(
+                          child: CircularProgressIndicator(color: Colors.white),
+                        )
+                      : _visibleItems.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 32),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 80,
+                                  height: 80,
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.primaryBlue.withValues(
+                                      alpha: 0.16,
+                                    ),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.photo_album_outlined,
+                                    color: Color(0xFF64B5F6),
+                                    size: 38,
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                Text(
+                                  _items.isEmpty
+                                      ? s.albumEmptyPrompt
+                                      : s.filterNoMatches,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 14.5,
+                                    height: 1.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      : RefreshIndicator(
+                          onRefresh: _loadAlbumItems,
+                          color: AppTheme.primaryBlue,
+                          child: GridView.builder(
+                            padding: const EdgeInsets.fromLTRB(8, 10, 8, 88),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 3,
+                                  crossAxisSpacing: 6,
+                                  mainAxisSpacing: 6,
+                                  childAspectRatio: 1,
+                                ),
+                            itemCount: _visibleItems.length,
+                            itemBuilder: (context, index) {
+                              final item = _visibleItems[index];
+                              return VaultMediaTile(
+                                key: ValueKey<String>(
+                                  'album_${_album.id}_${item.id}',
+                                ),
+                                item: item,
+                                thumbnailCache: _thumbCache,
+                                loadThumbnail: widget
+                                    .services
+                                    .vaultStorageService
+                                    .readThumbnailBytes,
+                                isSelectionMode: _isSelectionMode,
+                                isSelected: _selectedIds.contains(item.id),
+                                onTap: () => _openItem(item),
+                                onLongPress: () => _showItemActions(item),
+                                onMorePressed: () => _showItemActions(item),
+                              );
+                            },
+                          ),
+                        ),
                 ),
-              ),
+              ],
+            ),
             if (_isProcessingBatch)
               const Positioned.fill(
                 child: ColoredBox(

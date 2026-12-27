@@ -3,6 +3,7 @@ import 'dart:io';
 import 'auto_lock_service.dart';
 import 'crypto_service.dart';
 import 'exchange_rate_service.dart';
+import 'file_vault_service.dart';
 import 'hidden_apps_service.dart';
 import 'local_video_server.dart';
 import 'locale_service.dart';
@@ -16,6 +17,7 @@ class AppServices {
   final CryptoService cryptoService;
   final LocalVideoServer localVideoServer;
   final VaultStorageService vaultStorageService;
+  final FileVaultService fileVaultService;
   final AutoLockService autoLockService;
   final LocaleService localeService;
   final ExchangeRateService exchangeRateService;
@@ -27,6 +29,7 @@ class AppServices {
     required this.cryptoService,
     required this.localVideoServer,
     required this.vaultStorageService,
+    required this.fileVaultService,
     required this.autoLockService,
     required this.localeService,
     required this.exchangeRateService,
@@ -43,6 +46,7 @@ class AppServices {
       cryptoService: cryptoService,
       localVideoServer: localVideoServer,
     );
+    final fileVaultService = FileVaultService(cryptoService: cryptoService);
     final autoLockService = AutoLockService();
     final localeService = LocaleService(storage: secureStorage);
     final exchangeRateService = ExchangeRateService();
@@ -56,6 +60,7 @@ class AppServices {
       cryptoService: cryptoService,
       localVideoServer: localVideoServer,
       vaultStorageService: vaultStorageService,
+      fileVaultService: fileVaultService,
       autoLockService: autoLockService,
       localeService: localeService,
       exchangeRateService: exchangeRateService,
@@ -73,6 +78,7 @@ class AppServices {
     ExchangeRateHttpFetcher? exchangeRateHttpFetcher,
     bool autoFetchRatesOnLaunch = false,
     AppHiderPlatformAdapter? appHiderPlatform,
+    FileVaultPlatformAdapter? fileVaultPlatform,
     ScreenWakeService? screenWakeService,
   }) {
     final pinService = PinService.inMemory(initialPin: initialPin);
@@ -84,6 +90,11 @@ class AppServices {
       baseDirectory: baseDirectory,
       exportHandler: exportHandler,
       originalAssetDeleter: originalAssetDeleter,
+    );
+    final fileVaultService = FileVaultService(
+      cryptoService: cryptoService,
+      baseDirectory: baseDirectory,
+      platform: fileVaultPlatform ?? FakeFileVaultPlatformAdapter(),
     );
     final autoLockService = AutoLockService();
     final localeService = LocaleService.inMemory(
@@ -108,6 +119,7 @@ class AppServices {
       cryptoService: cryptoService,
       localVideoServer: localVideoServer,
       vaultStorageService: vaultStorageService,
+      fileVaultService: fileVaultService,
       autoLockService: autoLockService,
       localeService: localeService,
       exchangeRateService: exchangeRateService,
